@@ -39,6 +39,9 @@ Dependências apontam pra dentro: `presentation → application → domain`;
 
 ## Workflow de construção (ondas)
 
+**Leia `NOTES.md` (raiz) no início de cada sessão/onda** — é o registro vivo de estado, decisões,
+descobertas e pendências, mantido entre ondas e através de `/compact`. **Atualize-o ao fim de cada onda.**
+
 Construa **uma onda por vez**, em ordem (SPEC §8). Antes de cada onda: escreva/atualize
 `docs/specs/<feature>.md` e um ADR (`docs/adr/`) quando houver decisão estrutural.
 Só avance quando os **critérios de aceite** da onda passarem. **Um commit atômico por onda**
