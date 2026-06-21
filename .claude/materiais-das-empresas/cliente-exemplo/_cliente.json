@@ -1,0 +1,27 @@
+{
+  "slug": "cliente-exemplo",
+  "name": "Cliente Exemplo",
+  "segment": "Educação online (infoprodutos)",
+  "default_landing_url": "https://cliente-exemplo.example.com",
+  "facebook_page_id": "PLACEHOLDER_PAGE_ID",
+  "brand": {
+    "voice": "Próximo, confiante e didático; sem jargão; foco em transformação real.",
+    "tone": ["acolhedor", "especialista", "direto"],
+    "colors": { "primary": "#1463FF", "secondary": "#0B1B3A", "accent": "#FFB020" },
+    "logo_path": ".claude/materiais-das-empresas/cliente-exemplo/logo.png",
+    "visual_style": "Fotografia real de pessoas em foco, luz natural, fundo limpo; evitar banco de imagem genérico e texto sobre a imagem."
+  },
+  "audience": {
+    "description": "Profissionais 25-45 que querem trocar de carreira ou aumentar renda com uma habilidade digital.",
+    "geo": "BR",
+    "language": "pt-BR"
+  },
+  "compliance": {
+    "special_ad_categories": [],
+    "notes": "Sem categorias especiais (não é crédito/emprego/habitação/política). Sem promessas de renda garantida."
+  },
+  "meta": {
+    "ad_account_id": "PLACEHOLDER_AD_ACCOUNT_ID",
+    "note": "Vinculado de fato via MCP mcp-meta-ads em runtime; nunca há token Meta em env."
+  }
+}

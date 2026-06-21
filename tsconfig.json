@@ -10,12 +10,5 @@
     "worker/**/*.ts",
     "*.config.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "**/node_modules",
-    "**/dist",
-    "**/.next",
-    "venv",
-    "web"
-  ]
+  "exclude": ["node_modules", "**/node_modules", "**/dist", "**/.next", "venv", "web"]
 }

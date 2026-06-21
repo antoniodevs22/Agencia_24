@@ -1,0 +1,41 @@
+{
+  "slug": "workshop-exemplo",
+  "name": "Workshop Exemplo",
+  "type": "workshop",
+  "price_cents": 9700,
+  "currency": "BRL",
+  "landing_url": "https://cliente-exemplo.example.com/workshop-exemplo",
+  "promise": "Em 3 dias ao vivo, saia com seu primeiro resultado prático na habilidade X.",
+  "transformation": "De curioso parado a alguém que já executou o primeiro passo concreto, com clareza do caminho.",
+  "target_audience": "Adultos 25-45 explorando a habilidade X e decidindo se vale a pena se aprofundar.",
+  "pains": [
+    "Curiosidade sem direção: não sabe por onde começar.",
+    "Falta de tempo para um curso longo agora.",
+    "Quer testar antes de investir alto."
+  ],
+  "objections": [
+    "3 dias é suficiente para sair com algo pronto?",
+    "E se eu não puder assistir ao vivo?",
+    "É só uma isca para vender outra coisa?"
+  ],
+  "authority": [
+    "Já realizado com centenas de participantes (placeholder).",
+    "Aulas ao vivo com gravação liberada por tempo limitado.",
+    "Conteúdo prático, sem enrolação."
+  ],
+  "offer": {
+    "deliverables": ["3 aulas ao vivo", "Material de apoio", "Sessão de perguntas e respostas"],
+    "bonuses": ["Gravação por 7 dias", "Desconto para o curso completo"],
+    "guarantee": "Reembolso até o fim do 1º dia",
+    "cta": "Garantir minha vaga"
+  },
+  "creative_guidance": {
+    "angles": ["autoridade", "dor", "oferta"],
+    "do": [
+      "transmitir energia de evento ao vivo",
+      "mostrar pessoa real participando",
+      "senso de data/urgência sutil"
+    ],
+    "dont": ["promessa exagerada", "contagem regressiva falsa", "texto longo sobre a imagem"]
+  }
+}

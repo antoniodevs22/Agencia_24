@@ -13,7 +13,7 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
-_Última atualização: 2026-06-21 — Onda 1 concluída e **sincronizada com o Supabase remoto** (`lhkbddcaujjbamikrefj`): `supabase db push` aplicou as 6 migrations; verificado no remoto (20 tabelas, RLS 20/20, 0 policies, seed, RPC `anon`=deny/`service_role`=allow, 4 buckets). Onda 2 desbloqueada (`CLAUDE_API_KEY`+`OPENAI_API_KEY` já preenchidas)._
+_Última atualização: 2026-06-21 — Onda 2 **construída** (artefatos prontos e validados estaticamente): briefs, 3 subagents, 4 skills, scripts de runtime REST + imagem, spec + ADRs 0007/0014. lint/typecheck/test verdes; REST validado live contra o remoto (`list-catalog --kind clients` leu o seed). **Aceite live PENDENTE** do connector `mcp-meta-ads` (criar campanha PAUSED). Commit da onda segurado até o aceite live verde._
 
 ---
 
@@ -25,7 +25,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 |---|---|---|
 | 0 | Fundações do repositório | ✅ **Concluída** — commit `a3da76c` |
 | 1 | Camada de dados (Supabase) | ✅ **Concluída** — 6 migrations, `db reset` local + `db push` remoto |
-| 2 | Runtime de skills + 1ª skill (tráfego) | ⬜ **Próxima** |
+| 2 | Runtime de skills + 1ª skill (tráfego) | 🚧 **Construída** — artefatos prontos; aceite live pendente do connector `mcp-meta-ads` |
 | 3 | Runner Fly.io (cron + fila) | ⬜ |
 | 4 | Analytics (funil + resumo diário) | ⬜ |
 | 5 | Ativação + campanha de vendas | ⬜ |
@@ -121,6 +121,9 @@ só avança com critérios de aceite verdes.
    `claude mcp list` mostra `supabase ... ✔ Connected`. Conteúdo é **não-segredo** (só `project_ref`).
    **Uso só dev/interativo**; skills headless usam REST + `SUPABASE_SECRET_KEY`, **nunca** o MCP
    (gotcha §7). `supabase/agent-skills` (npx): **fora por ora** (evitar colisão com os skills próprios).
+7. ⚠️ **`mcp-meta-ads` NÃO conectado** (bloqueia o aceite live da Onda 2). `claude mcp list` hoje só
+   mostra obsidian/synabun/supabase. Configurar o connector e autenticar antes de criar campanha real;
+   o token da Meta vive **dentro do connector**, nunca em env.
 
 ---
 
@@ -160,15 +163,23 @@ seed presente. **ADR 0004 (schema de análise)** ficou para a Onda 4 (tabelas j�
 > `has_function_privilege('anon', claim_agent_job)`=false / `service_role`=true, 2 buckets pub + 2 priv.
 > `get_advisors(security)` → só 20 INFO `rls_enabled_no_policy` (= deny-by-default intencional; não é falha).
 
-### ⬜ Onda 2 (runtime de skills + 1ª skill de tráfego) — próxima
-**Pré-requisitos:** ✅ `CLAUDE_API_KEY` e `OPENAI_API_KEY` já preenchidos no `.env.local`;
-**Meta** vincula via MCP `mcp-meta-ads` (sem env) — verificar `claude mcp list` antes de criar campanha.
-**Entregar:** `lista-de-clientes`,
-`lista-de-produtos`, briefs em `materiais-das-empresas/<cliente>/produtos/`; subagents
-`scrape-extractor`/`copywriter`/`image-prompt-generator`; skill `image-generate`; skill
-`create-traffic-cliente-exemplo-campaign`. Persistência **via REST + `SUPABASE_SECRET_KEY`**
-(headless **não** usa MCP) + manifest JSON. Contrato: campanha **nasce PAUSED** dentro do teto;
-imagem inline em `link_data.picture`; 3 ângulos (autoridade/dor/oferta).
+### 🚧 Onda 2 (runtime de skills + 1ª skill de tráfego) — construída, aceite live pendente
+**Entregue:** briefs `cliente-exemplo` (`_cliente.json` + `produtos/{curso,workshop}-exemplo.json`);
+subagents `scrape-extractor`/`copywriter`/`image-prompt-generator` (conteúdo = dado, anti-injection;
+sem tools de escrita); skills `lista-de-clientes`, `lista-de-produtos`, `image-generate`,
+`create-traffic-cliente-exemplo-campaign`; scripts `scripts/lib/{env,supabase-rest,manifest,budget}.mjs`,
+`generate-image.mjs`, `persist-traffic-campaign.mjs`, `list-catalog.mjs`. Spec
+`docs/specs/meta-ads-traffic-campaign-skill.md` + ADRs **0007** (runtime headless REST) e **0014**
+(catálogo como arquivos). ESLint ganhou bloco p/ `.mjs`/`.js` (globals Node).
+**Validado:** `node --check` em todos os `.mjs`; lint/typecheck/test verdes (4 testes — guarda de
+orçamento `budget.mjs`); **REST live** contra o remoto (`list-catalog --kind clients` leu o seed via
+service_role); briefs JSON válidos; `list-catalog --kind products` lista os 2 produtos.
+**Contratos honrados:** persistência via REST (não MCP); campanha nasce PAUSED ≤ teto (revalidado no
+servidor por `budget.mjs`); imagem inline em `link_data.picture` via bucket público `ad-ingest`;
+3 ângulos; idempotência por upsert em `meta_*_id`.
+> ⚠️ **Aceite live PENDENTE:** criar a campanha PAUSED exige o connector **`mcp-meta-ads`** (não
+> conectado — ver §6.7). `image-generate` também ainda não rodou live (gasta OpenAI + escreve no
+> `ad-ingest`). **Commit da Onda 2 segurado** até o aceite live verde (regra: só avança com aceite).
 
 ---
 
@@ -216,3 +227,9 @@ imagem inline em `link_data.picture`; 3 ângulos (autoridade/dor/oferta).
   Verificado via MCP Supabase: 20 tabelas, RLS 20/20, 0 policies, seed presente, RPC `anon`=deny /
   `service_role`=allow, 4 buckets; `get_advisors(security)`=20 INFO esperados (deny-by-default).
   `CLAUDE_API_KEY`/`OPENAI_API_KEY` agora preenchidos → Onda 2 desbloqueada.
+- **2026-06-21 (housekeeping)** — `.claude/settings.json` (projeto) com permissões; `.gitignore`
+  passou a ignorar `graphify-out/`. Commits `798a6a5` (docs sync) e `aa6258e` (config).
+- **2026-06-21 (Onda 2 — construída)** — briefs + 3 subagents + 4 skills + scripts de runtime
+  (REST/imagem/persistência) + spec + ADRs 0007/0014; bloco ESLint p/ `.mjs`. lint/typecheck/test
+  verdes (1º teste unit: `budget.mjs`); REST validado live contra o remoto. **Aceite live e commit
+  da onda pendentes** do connector `mcp-meta-ads`.

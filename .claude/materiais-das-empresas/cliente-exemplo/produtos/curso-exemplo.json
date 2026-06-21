@@ -1,0 +1,42 @@
+{
+  "slug": "curso-exemplo",
+  "name": "Curso Exemplo",
+  "type": "curso",
+  "price_cents": 49700,
+  "currency": "BRL",
+  "landing_url": "https://cliente-exemplo.example.com/curso-exemplo",
+  "promise": "Domine a habilidade X em 8 semanas e construa seu primeiro projeto real, mesmo começando do zero.",
+  "transformation": "De iniciante inseguro a alguém com portfólio e método para conseguir os primeiros clientes.",
+  "target_audience": "Adultos 25-45 querendo migrar de carreira ou ter uma renda extra com uma habilidade digital.",
+  "pains": [
+    "Sente que está travado na carreira atual e sem tempo para recomeçar.",
+    "Já tentou aprender sozinho por vídeos soltos e se perdeu sem um método.",
+    "Tem medo de investir num curso e não conseguir aplicar."
+  ],
+  "objections": [
+    "Será que funciona para quem começa do zero?",
+    "Não tenho muito tempo livre durante a semana.",
+    "É mais um curso teórico que não gera resultado?"
+  ],
+  "authority": [
+    "Mais de 3.000 alunos formados (placeholder).",
+    "Método validado em projetos reais com mentoria ao vivo.",
+    "Garantia incondicional de 7 dias."
+  ],
+  "offer": {
+    "deliverables": [
+      "8 módulos práticos",
+      "Projeto real guiado",
+      "Comunidade e mentorias quinzenais",
+      "Certificado"
+    ],
+    "bonuses": ["Templates prontos", "Checklist de primeiros clientes"],
+    "guarantee": "7 dias de garantia incondicional",
+    "cta": "Quero começar agora"
+  },
+  "creative_guidance": {
+    "angles": ["autoridade", "dor", "oferta"],
+    "do": ["mostrar pessoa real em ação", "destacar o resultado/transformação", "luz natural"],
+    "dont": ["renda garantida", "antes/depois irreal", "texto longo sobre a imagem"]
+  }
+}
