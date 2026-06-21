@@ -13,7 +13,7 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
-_Última atualização: 2026-06-21 — Onda 1 concluída: schema §6 completo (20 tabelas, RLS deny-by-default 20/20, RPCs de claim, buckets, seed) aplicado limpo via `supabase db reset`; todos os critérios de aceite verdes._
+_Última atualização: 2026-06-21 — Onda 1 concluída e **sincronizada com o Supabase remoto** (`lhkbddcaujjbamikrefj`): `supabase db push` aplicou as 6 migrations; verificado no remoto (20 tabelas, RLS 20/20, 0 policies, seed, RPC `anon`=deny/`service_role`=allow, 4 buckets). Onda 2 desbloqueada (`CLAUDE_API_KEY`+`OPENAI_API_KEY` já preenchidas)._
 
 ---
 
@@ -24,7 +24,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | Onda | Tema | Status |
 |---|---|---|
 | 0 | Fundações do repositório | ✅ **Concluída** — commit `a3da76c` |
-| 1 | Camada de dados (Supabase) | ✅ **Concluída** — 6 migrations, `db reset` limpo |
+| 1 | Camada de dados (Supabase) | ✅ **Concluída** — 6 migrations, `db reset` local + `db push` remoto |
 | 2 | Runtime de skills + 1ª skill (tráfego) | ⬜ **Próxima** |
 | 3 | Runner Fly.io (cron + fila) | ⬜ |
 | 4 | Analytics (funil + resumo diário) | ⬜ |
@@ -96,8 +96,8 @@ só avança com critérios de aceite verdes.
 |---|---|---|
 | **Supabase** (URL, secret, publishable) | ✅ preenchido | 1+ |
 | **Upstash Redis** (URL, token) | ✅ preenchido | 6 |
-| Anthropic `CLAUDE_API_KEY` | ⬜ vazio | 2 (skills) |
-| OpenAI `OPENAI_API_KEY` | ⬜ vazio | 2 (imagem) / 7 (STT) |
+| Anthropic `CLAUDE_API_KEY` | ✅ preenchido | 2 (skills) |
+| OpenAI `OPENAI_API_KEY` | ✅ preenchido | 2 (imagem) / 7 (STT) |
 | Upstash QStash | ⬜ vazio (opcional) | — |
 | Cloudflare (token, account, Turnstile) | ⬜ vazio | 8/10 |
 | ElevenLabs / Picovoice | ⬜ vazio | 7 |
@@ -154,12 +154,16 @@ RLS deny-by-default (20/20), trigger `set_updated_at()` nas mutáveis, RPCs
 **Validação local (Docker):** `supabase db reset` limpo; RLS bloqueia anon (`permission denied`);
 RPC bloqueada p/ anon; claim atômico (2º claim = null); índice único parcial rejeita 2º job ativo;
 seed presente. **ADR 0004 (schema de análise)** ficou para a Onda 4 (tabelas já criadas aqui).
-> ⚠️ As migrations ainda **não** foram aplicadas ao projeto **remoto** — fazer `supabase link` +
-> `supabase db push` quando for operar contra o Supabase hospedado.
+> ✅ **Remoto sincronizado** (`lhkbddcaujjbamikrefj`): `supabase db push --db-url "$DATABASE_URL"`
+> (não-interativo; `supabase link` exigiria token de acesso pessoal `sbp_…` que não está no `.env.local`).
+> Verificado no remoto via MCP: `schema_migrations`=6, 20 tabelas, RLS 20/20, 0 policies, seed presente,
+> `has_function_privilege('anon', claim_agent_job)`=false / `service_role`=true, 2 buckets pub + 2 priv.
+> `get_advisors(security)` → só 20 INFO `rls_enabled_no_policy` (= deny-by-default intencional; não é falha).
 
 ### ⬜ Onda 2 (runtime de skills + 1ª skill de tráfego) — próxima
-**Pré-requisitos:** preencher `CLAUDE_API_KEY` e `OPENAI_API_KEY` no `.env.local` (item 5);
-**Meta** vincula via MCP `mcp-meta-ads` (sem env). **Entregar:** `lista-de-clientes`,
+**Pré-requisitos:** ✅ `CLAUDE_API_KEY` e `OPENAI_API_KEY` já preenchidos no `.env.local`;
+**Meta** vincula via MCP `mcp-meta-ads` (sem env) — verificar `claude mcp list` antes de criar campanha.
+**Entregar:** `lista-de-clientes`,
 `lista-de-produtos`, briefs em `materiais-das-empresas/<cliente>/produtos/`; subagents
 `scrape-extractor`/`copywriter`/`image-prompt-generator`; skill `image-generate`; skill
 `create-traffic-cliente-exemplo-campaign`. Persistência **via REST + `SUPABASE_SECRET_KEY`**
@@ -207,3 +211,8 @@ imagem inline em `link_data.picture`; 3 ângulos (autoridade/dor/oferta).
 - **2026-06-21 (Onda 1)** — Supabase CLI instalado (v2.107.0); escritas 6 migrations do schema §6
   (20 tabelas, RLS 20/20, RPCs de claim, buckets, seed); spec de persistência + ADRs 0002/0003/0009/0016;
   `supabase init` + `db reset` validados localmente (Docker); todos os critérios de aceite verdes.
+- **2026-06-21 (Onda 1 — sync remoto)** — `supabase db push --db-url "$DATABASE_URL"` aplicou as 6
+  migrations ao projeto hospedado `lhkbddcaujjbamikrefj` (remoto estava vazio: 0 tabelas/0 migrations).
+  Verificado via MCP Supabase: 20 tabelas, RLS 20/20, 0 policies, seed presente, RPC `anon`=deny /
+  `service_role`=allow, 4 buckets; `get_advisors(security)`=20 INFO esperados (deny-by-default).
+  `CLAUDE_API_KEY`/`OPENAI_API_KEY` agora preenchidos → Onda 2 desbloqueada.
