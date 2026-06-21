@@ -13,7 +13,7 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
-_Última atualização: 2026-06-21 — fim da Onda 0._
+_Última atualização: 2026-06-21 — Onda 1 concluída: schema §6 completo (20 tabelas, RLS deny-by-default 20/20, RPCs de claim, buckets, seed) aplicado limpo via `supabase db reset`; todos os critérios de aceite verdes._
 
 ---
 
@@ -24,8 +24,8 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | Onda | Tema | Status |
 |---|---|---|
 | 0 | Fundações do repositório | ✅ **Concluída** — commit `a3da76c` |
-| 1 | Camada de dados (Supabase) | ⬜ **Próxima** |
-| 2 | Runtime de skills + 1ª skill (tráfego) | ⬜ |
+| 1 | Camada de dados (Supabase) | ✅ **Concluída** — 6 migrations, `db reset` limpo |
+| 2 | Runtime de skills + 1ª skill (tráfego) | ⬜ **Próxima** |
 | 3 | Runner Fly.io (cron + fila) | ⬜ |
 | 4 | Analytics (funil + resumo diário) | ⬜ |
 | 5 | Ativação + campanha de vendas | ⬜ |
@@ -56,7 +56,7 @@ só avança com critérios de aceite verdes.
 - **OS:** Windows 11 · **Shell:** PowerShell (primário) + Git Bash (para `.sh`).
 - **Node** v22.19.0 · **npm** 10.9.3 · **git** 2.51.0.
 - **Docker** 29.1.3 ✅ (necessário para o stack local do Supabase na Onda 1).
-- ⚠️ **Supabase CLI** — **não instalado** (necessário na Onda 1).
+- **Supabase CLI** v2.107.0 ✅ instalado (`npm i -g supabase`); stack local valida via `supabase db reset`.
 - ⚠️ **flyctl** — não instalado (necessário na Onda 3).
 - ⚠️ **wrangler** — não instalado globalmente (virá como devDep em `worker/`/`landing-pages` nas Ondas 8/10).
 - **Nota cross-platform:** scripts `.sh` rodam via Git Bash localmente, mas no runner são **Linux**.
@@ -109,16 +109,18 @@ só avança com critérios de aceite verdes.
 
 ## 6. ⚠️ Pendências e problemas conhecidos (resolver antes da onda indicada)
 
-1. **`DATABASE_URL` está incorreto (bloqueador da Onda 1).** Hoje aponta para a **URL do projeto**
-   (`https://…supabase.co`), mas deve ser a **connection string Postgres** (`postgresql://…`).
-   Pegar em **Supabase → Project Settings → Database → Connection string (URI)**. Preferir o
-   **pooler** (porta 6543) para apps serverless; conexão direta (5432) serve para migrations.
-   O `SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_URL` (que são a URL do projeto) estão corretos — o engano
-   é só no `DATABASE_URL`.
-2. **Instalar Supabase CLI** antes da Onda 1 (`npm i -g supabase` ou via scoop/binary). Docker já está ok.
+1. ✅ **`DATABASE_URL` corrigido.** Agora é a connection string Postgres do **pooler**
+   (`postgresql://postgres.<ref>:***@aws-1-sa-east-1.pooler.supabase.com:5432/postgres`).
+   Resolvido — não é mais bloqueador da Onda 1.
+2. ✅ **Supabase CLI instalado** (v2.107.0) e validado com `supabase db reset`. Docker ok.
 3. **Gerar `AUTH_SECRET` e `DASHBOARD_PASSWORD`** (hash SHA-256) antes da Onda 6 — comandos no `.env.example`.
 4. **OAuth do Claude Code no runner** (Onda 3) é persistido em **volume Fly**, não em env.
 5. **flyctl / wrangler** a instalar nas Ondas 3 / 8-10.
+6. ✅ **`.mcp.json` versionado no commit da Onda 1** (decisão do usuário). Servidor **Supabase MCP**
+   (`https://mcp.supabase.com/mcp?project_ref=<ref>`, scope `project`) **autenticado** —
+   `claude mcp list` mostra `supabase ... ✔ Connected`. Conteúdo é **não-segredo** (só `project_ref`).
+   **Uso só dev/interativo**; skills headless usam REST + `SUPABASE_SECRET_KEY`, **nunca** o MCP
+   (gotcha §7). `supabase/agent-skills` (npx): **fora por ora** (evitar colisão com os skills próprios).
 
 ---
 
@@ -140,27 +142,68 @@ só avança com critérios de aceite verdes.
 
 ---
 
-## 8. Próxima onda — Onda 1 (camada de dados)
+## 8. Ondas — entregue e próxima
 
-**Pré-requisitos:** corrigir `DATABASE_URL` (item 6.1) e instalar Supabase CLI (item 6.2).
+### ✅ Onda 1 (camada de dados) — concluída
+**6 migrations** em `supabase/migrations/` (ordem cronológica): enums/helpers → conta+hierarquia
+Meta → analytics+landing → fila/autônomo/auditoria → RPCs+buckets → seed. **20 tabelas**, todas com
+RLS deny-by-default (20/20), trigger `set_updated_at()` nas mutáveis, RPCs
+`claim_agent_job`/`claim_autonomous_watch` (SECURITY DEFINER, `FOR UPDATE SKIP LOCKED`, EXECUTE só
+`service_role`), 4 buckets (`creatives`/`nexus-review` priv, `landing-assets`/`ad-ingest` pub), seed
+`cliente-exemplo`. Docs: `docs/specs/meta-ads-persistence-schema.md` + ADRs 0002/0003/0009/0016.
+**Validação local (Docker):** `supabase db reset` limpo; RLS bloqueia anon (`permission denied`);
+RPC bloqueada p/ anon; claim atômico (2º claim = null); índice único parcial rejeita 2º job ativo;
+seed presente. **ADR 0004 (schema de análise)** ficou para a Onda 4 (tabelas já criadas aqui).
+> ⚠️ As migrations ainda **não** foram aplicadas ao projeto **remoto** — fazer `supabase link` +
+> `supabase db push` quando for operar contra o Supabase hospedado.
 
-**Entregar:** todo o schema §6 como migrations versionadas (ordem cronológica); RLS habilitado
-deny-by-default em tudo; trigger `set_updated_at()`; RPCs `claim_agent_job`/`claim_autonomous_watch`
-(SECURITY DEFINER, `FOR UPDATE SKIP LOCKED`, EXECUTE revogado de anon/authenticated); buckets de
-storage (`creatives` priv, `nexus-review` priv, `landing-assets` pub, `ad-ingest` pub); seed
-`cliente-exemplo`. ADRs 0002/0004 (persistência/análise), 0003 (bucket ingest), 0009 (fila), 0016 (products).
-
-**Aceite:** `supabase db reset` aplica limpo; `select` ok como `service_role` e falha como anon;
-`claim_agent_job` claima atômico; seed presente.
-
-**Decisão pendente p/ início da Onda 1:** rodar o stack **local** do Supabase (`supabase init` +
-`supabase db reset`, usa Docker) — recomendado para dev/testes — vs. aplicar migrations direto no
-projeto remoto. Default sugerido: **local** (Docker já disponível), com o remoto recebendo as
-migrations depois.
+### ⬜ Onda 2 (runtime de skills + 1ª skill de tráfego) — próxima
+**Pré-requisitos:** preencher `CLAUDE_API_KEY` e `OPENAI_API_KEY` no `.env.local` (item 5);
+**Meta** vincula via MCP `mcp-meta-ads` (sem env). **Entregar:** `lista-de-clientes`,
+`lista-de-produtos`, briefs em `materiais-das-empresas/<cliente>/produtos/`; subagents
+`scrape-extractor`/`copywriter`/`image-prompt-generator`; skill `image-generate`; skill
+`create-traffic-cliente-exemplo-campaign`. Persistência **via REST + `SUPABASE_SECRET_KEY`**
+(headless **não** usa MCP) + manifest JSON. Contrato: campanha **nasce PAUSED** dentro do teto;
+imagem inline em `link_data.picture`; 3 ângulos (autoridade/dor/oferta).
 
 ---
 
-## 9. Log de mudanças deste arquivo
+## 9. Integrações de ambiente & segundo cérebro (pós-Onda 0)
+
+### Supabase MCP (dev/interativo)
+- Adicionado em scope `project`: `.mcp.json` → servidor `supabase` HTTP
+  (`https://mcp.supabase.com/mcp?project_ref=lhkbddcaujjbamikrefj`). Conteúdo **não-segredo**.
+- **Autenticado** (OAuth via `/mcp`); `claude mcp list` → `supabase ... ✔ Connected`.
+- ⚠️ **Tools só carregam ao reiniciar a sessão** do Claude Code — fazer isso antes de usar na Onda 1.
+- Fronteira (reforço do gotcha §7): MCP é **só dev/interativo**; runner headless **nunca** usa MCP,
+  só REST + `SUPABASE_SECRET_KEY`.
+- Procedimento reproduzível documentado em `docs/how-to/configurar-ambiente-de-dev.md`.
+
+### Segundo cérebro (Obsidian "Nexus.AI") — externo ao repo
+- Nota do projeto: `02_Projetos/Agencia_Trafego_IA.md`; canvas: `03_Workflows/Agencia_Trafego_IA.canvas`
+  (7 nós / 10 arestas mapeando os 3 planos + banco-hub + externos).
+- Registrado nos hubs: `02_Projetos/00_Mapa_Mestre.md` (seção *Projetos Ativos*) e
+  `00_Engine_Claude/index_vault.md` (seção *Projetos Ativos*).
+- Grafo RAG sincronizado via graphify: **1417 nós / 1344 arestas / 150 comunidades** (era 1313/1206/138).
+
+### Insights de ambiente (p/ próximas sessões)
+- **Vault real:** `C:\Users\cerqu\Documents\Obsidian\Nexus.AI` (o CLAUDE.md global cita "Obsidian  work",
+  desatualizado).
+- **graphify** roda **só** no Python do sistema `C:\Python313\python.exe` (user site-packages), **não**
+  no `venv/` do projeto. Comando, a partir da raiz do vault:
+  `C:\Python313\python.exe -m graphify update . --force`.
+- O **Obsidian MCP** devolve `\uXXXX` ao *ler* arquivos, mas eles estão em **UTF-8 nativo** — não
+  confundir com violação da Regra de Ouro do vault (proibido `\uXXXX` em Markdown).
+
+---
+
+## 10. Log de mudanças deste arquivo
 
 - **2026-06-21** — Criado ao fim da Onda 0. Registrado estado, decisões da Onda 0, gaps de CLI,
   e o bug do `DATABASE_URL` no `.env.local`.
+- **2026-06-21 (pré-Onda 1)** — Supabase MCP adicionado (`.mcp.json`, scope project) + autenticado;
+  `DATABASE_URL` corrigido (pooler); projeto documentado no segundo cérebro (nota + canvas + hubs) e
+  grafo RAG atualizado; `agent-skills` adiados; criado `docs/how-to/configurar-ambiente-de-dev.md`.
+- **2026-06-21 (Onda 1)** — Supabase CLI instalado (v2.107.0); escritas 6 migrations do schema §6
+  (20 tabelas, RLS 20/20, RPCs de claim, buckets, seed); spec de persistência + ADRs 0002/0003/0009/0016;
+  `supabase init` + `db reset` validados localmente (Docker); todos os critérios de aceite verdes.
