@@ -43,6 +43,10 @@ tentativas-geracao-de-campanhas/
 .fly/
 .supabase/
 
+# --- Ferramentas externas (segundo cérebro) --------------------------------
+# graphify escreve um manifest na cwd ao indexar o vault Obsidian — não é do repo.
+graphify-out/
+
 # --- Editores / OS ---------------------------------------------------------
 .DS_Store
 Thumbs.db
