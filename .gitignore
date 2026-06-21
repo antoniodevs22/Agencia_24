@@ -1,0 +1,52 @@
+# --- Segredos / ambiente ---------------------------------------------------
+.env
+.env.local
+.env.*.local
+*.local
+!/.env.example
+
+# --- Dependências ----------------------------------------------------------
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# --- Python venv ------------------------------------------------------------
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# --- Build / output --------------------------------------------------------
+dist/
+**/dist/
+build/
+out/
+**/out/
+.next/
+**/.next/
+.turbo/
+*.tsbuildinfo
+
+# --- Testes / cobertura ----------------------------------------------------
+coverage/
+.vitest/
+
+# --- Logs / runner ---------------------------------------------------------
+*.log
+logs/
+tentativas-geracao-de-campanhas/
+
+# --- Infra / deploy --------------------------------------------------------
+.vercel/
+.wrangler/
+.fly/
+.supabase/
+
+# --- Editores / OS ---------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
