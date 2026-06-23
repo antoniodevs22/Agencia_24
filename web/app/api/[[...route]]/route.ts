@@ -123,7 +123,12 @@ app.post('/nexus/confirm', async (c) => {
   if (!claims) return c.json({ error: 'invalid_or_expired' }, 400);
 
   // Defesa em profundidade: re-valida a allowlist mesmo com token válido.
-  const resolved = resolveNexusAction(claims.intent, claims.client_slug, claims.product_slug);
+  const resolved = resolveNexusAction(
+    claims.intent,
+    claims.client_slug,
+    claims.product_slug,
+    claims.meta_campaign_id,
+  );
   if (!resolved.ok) return c.json({ error: 'forbidden_action', detail: resolved.error }, 403);
 
   const client = await getClientBySlug(claims.client_slug);

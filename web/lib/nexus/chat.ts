@@ -16,8 +16,10 @@ async function propose(input: Record<string, unknown>): Promise<ProposeOutcome> 
   const clientSlug =
     typeof input['client_slug'] === 'string' ? input['client_slug'] : 'cliente-exemplo';
   const productSlug = typeof input['product_slug'] === 'string' ? input['product_slug'] : null;
+  const campaignId =
+    typeof input['meta_campaign_id'] === 'string' ? input['meta_campaign_id'] : null;
 
-  const resolved = resolveNexusAction(intent, clientSlug, productSlug);
+  const resolved = resolveNexusAction(intent, clientSlug, productSlug, campaignId);
   if (!resolved.ok) {
     return { result: `Proposta recusada: ${resolved.error}`, isError: true, pending: null };
   }
@@ -26,6 +28,7 @@ async function propose(input: Record<string, unknown>): Promise<ProposeOutcome> 
     intent,
     client_slug: clientSlug,
     product_slug: resolved.resolved.productSlug,
+    meta_campaign_id: resolved.resolved.campaignId,
   });
   return {
     result: `Proposta registrada: "${resolved.resolved.action.label}". Aguardando confirmação do operador (não execute nada).`,

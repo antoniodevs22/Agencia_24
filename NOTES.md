@@ -13,6 +13,20 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
+_Atualização: 2026-06-23 (retomada — **Onda 5 Ativação+Vendas concluída**, `wave/5-activation-sales`):
+o connector **`mcp-meta-ads` foi confirmado live** (leitura `ads_get_ad_accounts`). Construídas as skills
+`activate-campaign-cliente-exemplo` (kind `activate`, duas fases preflight/commit, guard que aborta na
+dúvida) e `create-sales-cliente-exemplo-campaign` (kind `create_sales`, OUTCOME_SALES, omite
+destination_type, reusa criativos vencedores por compras). Libs puras `activation.mjs`/`top-creatives.mjs`
+(+13 testes → **60**), scripts `activate-campaign.mjs`/`select-top-creatives.mjs`/`persist-sales-campaign.mjs`,
+`updateRows()` no cliente REST, allowlist do Nexus ganhou `activate`/`create_sales` (alvo de campanha
+trafega pelo token assinado, charset numérico). ADR-0026 + spec. lint/typecheck/(build web)/test verdes;
+**validação live do caminho de escrita** contra o remoto (preflight=GO→commit=ACTIVE + operation_log
+action=activate; re-preflight em ACTIVE=NO-GO exit 2; persist-sales OUTCOME_SALES PAUSED destination_type=null
+reusando o vencedor; cleanup cascade). **Mutação real na Meta NÃO exercida** (cliente placeholder sem conta
+vinculada; nenhuma conta com método de pagamento; conta nomeada não MCP-enabled) — pertence ao onboarding
+de cliente real. **Restam: Onda 9 (editor LP + autônomo) e Onda 11 (CI/CD).**_
+
 _Atualização: 2026-06-23 (retomada pós-renovação do plano) — **Onda 4 (Analytics) construída inline e
 pronta para merge** (`wave/4-analytics`): funil de 7 etapas + resumo diário, libs puras testadas,
 2 skills read-only, 2 crons, ADRs 0004/0024/0025 + spec; lint/typecheck/test verdes (22) + validação
@@ -51,7 +65,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 2 | Runtime de skills + 1ª skill (tráfego) | 🚧 **Construída** — artefatos prontos; aceite live pendente do connector `mcp-meta-ads` |
 | 3 | Runner Fly.io (cron + fila) | ✅ **Concluída** — commit `d64173c` (merge em master) |
 | 4 | Analytics (funil + resumo diário) | ✅ **Concluída** — `wave/4-analytics` (merge em master); aceite Meta live pendente |
-| 5 | Ativação + campanha de vendas | ⬜ |
+| 5 | Ativação + campanha de vendas | ✅ **Concluída** — `wave/5-activation-sales`; connector Meta confirmado live, mutação real pendente de cliente real |
 | 6 | Dashboard (Vercel) + auth | ✅ **Concluída** — commit `7d9ffe3` (merge em master) |
 | 7 | Assistente de voz Nexus | ✅ **Concluída** — `wave/7-nexus` (merge em master); voz real + aceite LLM live pendentes |
 | 8 | Sistema de landing pages | ✅ **Concluída** — commit `074603e` (merge em master) |
@@ -144,9 +158,11 @@ só avança com critérios de aceite verdes.
    `claude mcp list` mostra `supabase ... ✔ Connected`. Conteúdo é **não-segredo** (só `project_ref`).
    **Uso só dev/interativo**; skills headless usam REST + `SUPABASE_SECRET_KEY`, **nunca** o MCP
    (gotcha §7). `supabase/agent-skills` (npx): **fora por ora** (evitar colisão com os skills próprios).
-7. ⚠️ **`mcp-meta-ads` NÃO conectado** (bloqueia o aceite live da Onda 2). `claude mcp list` hoje só
-   mostra obsidian/synabun/supabase. Configurar o connector e autenticar antes de criar campanha real;
-   o token da Meta vive **dentro do connector**, nunca em env.
+7. ✅ **`mcp-meta-ads` CONECTADO** (confirmado live na Onda 5 via `ads_get_ad_accounts`). O token da
+   Meta vive **dentro do connector**, nunca em env. ⚠️ Para **mutação real** ainda falta um cliente
+   real com `ad_account_id` vinculado, conta **MCP-enabled** e **método de pagamento** (as contas
+   acessíveis hoje não têm pagamento; `cliente-exemplo` é placeholder). Aceite live de criar/ativar
+   campanha real segue pendente desse onboarding — o caminho de escrita no banco já está validado.
 
 ---
 
@@ -290,6 +306,31 @@ reivindica (claimed); índice único parcial barra duplicado; cleanup.
 > ⚠️ **Refactor:** o loop foi extraído para `loop.ts` (puro, injeção de deps) para ser testável sem
 > `server-only`/rede — `import type` de módulos server-only é apagado em runtime.
 
+### ✅ Onda 5 (ativação + campanha de vendas) — concluída (`wave/5-activation-sales`)
+**Entregue:** libs PURAS `scripts/lib/activation.mjs` (`evaluateActivation` — guard GO/NO-GO que
+revalida identidade/PAUSED/não-vazia/teto e **aborta na dúvida**) e `scripts/lib/top-creatives.mjs`
+(`rankCreativesByPurchases` — reuso por compras). Scripts `activate-campaign.mjs` (**duas fases**:
+`preflight` lê o banco e sai **exit 2** em NO-GO; `commit` reexecuta o guard, espelha `ACTIVE` e loga
+`operation_logs action=activate`), `select-top-creatives.mjs` (funil→ads→creatives via embedding
+PostgREST) e `persist-sales-campaign.mjs` (`OUTCOME_SALES` PAUSED, **omite destination_type**, reusa
+criativos existentes — aborta se reusado inexistente). `updateRows()` (PATCH com filtro obrigatório)
+em `supabase-rest.mjs`. Skills `activate-campaign-cliente-exemplo` e
+`create-sales-cliente-exemplo-campaign`. Allowlist do Nexus (`web/lib/nexus/skills.ts`) ganhou os
+intents `activate` (**exige `meta_campaign_id`**, charset numérico) e `create_sales`; o alvo trafega
+pelos claims do token de confirmação assinado (chat/confirm/route). Spec
+`meta-ads-activation-and-sales.md` + **ADR-0026**.
+**Validado:** `node --check` em todos os `.mjs`; lint/typecheck verdes (raiz + web); `next build`
+verde; testes **60** (+13: activation 7, top-creatives 4, nexus 2). **Validação live (remoto):**
+preflight=GO→commit reespelhou ACTIVE (campaign+ad_set+ad) + 1 operation_log `activate`; re-preflight
+na campanha ACTIVE = NO-GO `exit 2`; `select-top-creatives` ranqueou o vencedor (7 compras, angle de
+raw_spec); `persist-sales` gravou `OUTCOME_SALES` PAUSED com `destination_type=null` reusando o
+criativo vencedor; cleanup cascade limpou tudo.
+> ⚠️ **Connector Meta confirmado live** (`ads_get_ad_accounts`), mas **mutação real não exercida**:
+> `cliente-exemplo` é placeholder (`ad_account_id` NULL); nenhuma conta acessível tem método de
+> pagamento; a conta nomeada (`779609484512045`) está `is_ads_mcp_enabled=false`. A criação/ativação
+> real na Meta pertence ao onboarding de um cliente real (fora do template). Caminho de escrita no
+> banco já validado live com dados sintéticos.
+
 ### ✅ Onda 6 (dashboard Vercel + auth) — concluída (`7d9ffe3`)
 **Entregue:** workspace `web/` (Next.js 15 App Router, React 19, Tailwind 4). `middleware.ts`
 (gate de sessão JWT + **CSP por nonce** setada na request p/ o Next injetar nos próprios scripts +
@@ -415,3 +456,10 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   Live: confirm→agent_jobs→claim. Aceite LLM **mockado por stubs** (sem créditos de API). Loop
   extraído p/ `loop.ts` (testável sem server-only). `wave/7-nexus` → merge ff em master.
   **Batch {4,10,7} concluído.**
+- **2026-06-23 (Onda 5 — ativação + vendas)** — connector `mcp-meta-ads` confirmado live. Libs puras
+  `activation.mjs` (guard preflight, aborta na dúvida) + `top-creatives.mjs` (reuso por compras);
+  scripts `activate-campaign.mjs` (preflight/commit) / `select-top-creatives.mjs` /
+  `persist-sales-campaign.mjs`; `updateRows()` no cliente REST; allowlist do Nexus +
+  `activate`/`create_sales` (alvo via token assinado). ADR-0026 + spec. Testes 60 (+13).
+  Validação live do caminho de escrita (GO→ACTIVE+log; NO-GO exit 2; sales OUTCOME_SALES PAUSED
+  reusando vencedor; cleanup). Mutação real na Meta pendente de cliente real. `wave/5-activation-sales`.

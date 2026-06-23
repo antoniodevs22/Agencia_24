@@ -18,6 +18,8 @@ export interface ConfirmationClaims {
   intent: string;
   client_slug: string;
   product_slug: string | null;
+  /** Alvo da ação quando aplicável (ex.: ativação). IDs da Meta são numéricos. */
+  meta_campaign_id: string | null;
 }
 
 /** Assina um token de confirmação de ação (curto). `purpose` evita confusão com o cookie de sessão. */
@@ -40,11 +42,13 @@ export async function verifyConfirmationToken(
     const intent = payload['intent'];
     const clientSlug = payload['client_slug'];
     const productSlug = payload['product_slug'];
+    const metaCampaignId = payload['meta_campaign_id'];
     if (typeof intent !== 'string' || typeof clientSlug !== 'string') return null;
     return {
       intent,
       client_slug: clientSlug,
       product_slug: typeof productSlug === 'string' ? productSlug : null,
+      meta_campaign_id: typeof metaCampaignId === 'string' ? metaCampaignId : null,
     };
   } catch {
     return null;

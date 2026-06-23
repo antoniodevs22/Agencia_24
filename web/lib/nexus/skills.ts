@@ -14,6 +14,8 @@ export interface NexusAction {
   label: string;
   /** Se a ação aceita um product_slug opcional nos args. */
   acceptsProduct: boolean;
+  /** Se a ação aceita um meta_campaign_id nos args (alvo da ação, ex.: ativação). */
+  acceptsCampaign?: boolean;
 }
 
 /**
@@ -39,6 +41,19 @@ export const NEXUS_ACTIONS: Record<string, NexusAction> = {
     label: 'Gerar resumo diário',
     acceptsProduct: false,
   },
+  create_sales: {
+    slug: 'create-sales-cliente-exemplo-campaign',
+    kind: 'create_sales',
+    label: 'Criar campanha de vendas (PAUSED, reusa vencedores)',
+    acceptsProduct: true,
+  },
+  activate: {
+    slug: 'activate-campaign-cliente-exemplo',
+    kind: 'activate',
+    label: 'Ativar campanha (liga gasto real — exige confirmação)',
+    acceptsProduct: false,
+    acceptsCampaign: true,
+  },
   create_landing: {
     slug: 'create-landing-page-cliente-exemplo',
     kind: 'landing',
@@ -57,11 +72,14 @@ export const NEXUS_ACTIONS: Record<string, NexusAction> = {
 export const ALLOWED_CLIENT_SLUGS = ['cliente-exemplo'];
 
 const SLUG_RE = /^[a-z0-9-]{1,64}$/;
+/** IDs externos da Meta são numéricos (text no banco). Charset restrito (nunca texto livre). */
+const META_ID_RE = /^[0-9]{1,32}$/;
 
 export interface ResolvedAction {
   action: NexusAction;
   clientSlug: string;
   productSlug: string | null;
+  campaignId: string | null;
   args: Record<string, string>;
 }
 
@@ -78,6 +96,7 @@ export function resolveNexusAction(
   intent: string,
   clientSlug: string,
   productSlug?: string | null,
+  campaignId?: string | null,
 ): ResolveResult {
   const action = NEXUS_ACTIONS[intent];
   if (!action) return { ok: false, error: `intenção não permitida: ${intent}` };
@@ -99,5 +118,23 @@ export function resolveNexusAction(
     args.product_slug = productSlug;
   }
 
-  return { ok: true, resolved: { action, clientSlug, productSlug: product, args } };
+  let campaign: string | null = null;
+  if (campaignId) {
+    if (!action.acceptsCampaign) {
+      return { ok: false, error: `ação ${intent} não aceita meta_campaign_id` };
+    }
+    if (!META_ID_RE.test(campaignId)) {
+      return { ok: false, error: `meta_campaign_id inválido (charset): ${campaignId}` };
+    }
+    campaign = campaignId;
+    args.meta_campaign_id = campaignId;
+  } else if (action.acceptsCampaign) {
+    // Ações com alvo (ex.: ativação) EXIGEM o alvo: na dúvida, recusa (SPEC §11).
+    return { ok: false, error: `ação ${intent} exige meta_campaign_id` };
+  }
+
+  return {
+    ok: true,
+    resolved: { action, clientSlug, productSlug: product, campaignId: campaign, args },
+  };
 }

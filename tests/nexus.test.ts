@@ -35,6 +35,29 @@ describe('resolveNexusAction — allowlist server-side', () => {
     expect(resolveNexusAction('analyze', 'cliente-exemplo', 'curso-exemplo').ok).toBe(false);
   });
 
+  it('ativação exige meta_campaign_id válido (alvo) e valida o charset', () => {
+    // Sem alvo → recusa (na dúvida, não liga gasto real).
+    expect(resolveNexusAction('activate', 'cliente-exemplo').ok).toBe(false);
+    // Charset inválido (texto livre nunca vira id) → recusa.
+    expect(resolveNexusAction('activate', 'cliente-exemplo', null, 'DROP; 1').ok).toBe(false);
+    // Alvo numérico válido → resolve no slug de ativação e propaga nos args.
+    const r = resolveNexusAction('activate', 'cliente-exemplo', null, '120000000000001');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.resolved.action.slug).toBe('activate-campaign-cliente-exemplo');
+    expect(r.resolved.action.kind).toBe('activate');
+    expect(r.resolved.args.meta_campaign_id).toBe('120000000000001');
+  });
+
+  it('create_sales aceita produto e mapeia o kind create_sales; recusa campaign onde não cabe', () => {
+    const r = resolveNexusAction('create_sales', 'cliente-exemplo', 'curso-exemplo');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.resolved.action.kind).toBe('create_sales');
+    // create_sales não aceita meta_campaign_id.
+    expect(resolveNexusAction('create_sales', 'cliente-exemplo', null, '12345').ok).toBe(false);
+  });
+
   it('todo slug do catálogo casa o charset de skill (^[a-z0-9-]+$)', () => {
     for (const a of Object.values(NEXUS_ACTIONS)) {
       expect(a.slug).toMatch(/^[a-z0-9-]+$/);

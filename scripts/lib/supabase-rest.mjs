@@ -72,6 +72,24 @@ export function upsertRows(table, rows, onConflict, opts = {}) {
   return insertRows(table, rows, { onConflict, merge: true, ...opts });
 }
 
+/**
+ * Atualiza (PATCH) linhas que casam os filtros PostgREST (ex.: { meta_campaign_id: 'eq.120...' }).
+ * Exige ≥1 filtro — nunca um UPDATE sem WHERE (defensivo). Retorna as linhas afetadas.
+ */
+export async function updateRows(table, filters, patch, { returning = true } = {}) {
+  const entries = Object.entries(filters ?? {});
+  if (entries.length === 0) throw new Error(`updateRows ${table}: filtro obrigatório (sem UPDATE total).`);
+  const url = new URL(`${baseUrl()}/rest/v1/${table}`);
+  for (const [k, v] of entries) url.searchParams.set(k, v);
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: authHeaders(returning ? { Prefer: 'return=representation' } : {}),
+    body: JSON.stringify(patch),
+  });
+  await ensureOk(res, `update ${table}`);
+  return returning ? readBody(res) : [];
+}
+
 /** SELECT via filtros PostgREST crus (ex.: { slug: 'eq.cliente-exemplo' }). */
 export async function selectRows(table, filters = {}, { columns = '*', limit } = {}) {
   const url = new URL(`${baseUrl()}/rest/v1/${table}`);
