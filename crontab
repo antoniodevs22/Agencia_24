@@ -9,6 +9,9 @@
 # Onda 2 — cria a campanha de tráfego do cliente-exemplo todo dia às 09:00.
 0 9 * * * /app/scripts/run-skill.sh create-traffic-cliente-exemplo-campaign
 
-# Ondas 4/5 entram aqui quando existirem (análise diária, resumo, vendas):
-# 0 8 * * * /app/scripts/run-skill.sh funnel-analytics-cliente-exemplo-campaign
-# 30 8 * * * /app/scripts/run-skill.sh daily-summary-cliente-exemplo
+# Onda 4 — análise de funil read-only (08:00) e resumo diário p/ o dashboard (08:30).
+# A análise grava analyses/metric_snapshots/analysis_findings/funnel_events; o resumo agrega o dia.
+0 8 * * * /app/scripts/run-skill.sh funnel-analytics-cliente-exemplo-campaign
+30 8 * * * /app/scripts/run-skill.sh daily-summary-cliente-exemplo
+
+# Onda 5 entra aqui quando existir (ativação + campanha de vendas).

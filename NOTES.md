@@ -13,7 +13,16 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
-_Atualização: 2026-06-23 — **Batch {3, 6, 8} concluído e mergeado em master**, sequencialmente, inline:
+_Atualização: 2026-06-23 (retomada pós-renovação do plano) — **Onda 4 (Analytics) construída inline e
+pronta para merge** (`wave/4-analytics`): funil de 7 etapas + resumo diário, libs puras testadas,
+2 skills read-only, 2 crons, ADRs 0004/0024/0025 + spec; lint/typecheck/test verdes (22) + validação
+live do caminho de escrita. **Descoberta importante:** a premissa de "3 lanes paralelas (4/7/10) com
+sub-agentes prontos para merge" **não se confirmou** — só existiam `master` e `wave/7-nexus` (vazia,
+== master); não havia `wave/4`/`wave/10`, worktrees extras nem sub-agentes. Plano renovado adotou
+**sequencial inline 4 → 10 → 7** (decisão do usuário). **Próximas:** Onda 10 (Tracking Worker),
+depois Onda 7 (Nexus)._
+
+_Histórico anterior: 2026-06-23 — **Batch {3, 6, 8} concluído e mergeado em master**, sequencialmente, inline:
 Onda 3 Runner (`d64173c`), Onda 6 Dashboard (`7d9ffe3`), Onda 8 Landing pages (`074603e`). Cada onda
 teve spec/ADR antes do código, lint/typecheck/(build)/test verdes e **validação live** contra o
 Supabase remoto. **Descoberta:** o batch paralelo em worktrees da sessão anterior foi abortado pelo
@@ -36,7 +45,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 1 | Camada de dados (Supabase) | ✅ **Concluída** — 6 migrations, `db reset` local + `db push` remoto |
 | 2 | Runtime de skills + 1ª skill (tráfego) | 🚧 **Construída** — artefatos prontos; aceite live pendente do connector `mcp-meta-ads` |
 | 3 | Runner Fly.io (cron + fila) | ✅ **Concluída** — commit `d64173c` (merge em master) |
-| 4 | Analytics (funil + resumo diário) | ⬜ |
+| 4 | Analytics (funil + resumo diário) | ✅ **Concluída** — `wave/4-analytics` (merge em master); aceite Meta live pendente |
 | 5 | Ativação + campanha de vendas | ⬜ |
 | 6 | Dashboard (Vercel) + auth | ✅ **Concluída** — commit `7d9ffe3` (merge em master) |
 | 7 | Assistente de voz Nexus | ⬜ |
@@ -208,6 +217,27 @@ duplicado; cleanup). Mapeamento do stream testado (`start→decision→step→en
 > `mcp-meta-ads`, §6.7). O **registro do hook** em `.claude/settings.json → hooks` é passo de operação
 > (o arquivo do hook está pronto; snippet na spec).
 
+### ✅ Onda 4 (analytics — funil + resumo diário) — concluída (`wave/4-analytics`)
+**Entregue:** libs PURAS testáveis `scripts/lib/funnel.mjs` (`buildFunnelEvents`/`safeRatio` — 7
+etapas, `cvr_from_prev`/`cvr_from_top`, custo/evento, receita só em `purchase`),
+`scripts/lib/daily-summary.mjs` (`aggregateAnalyses`/`utcDateString`), `scripts/lib/verdict.mjs`
+(enums de fronteira). Scripts `persist-analysis.mjs` (1 `analyses` + N snapshots + N findings + **7
+funnel_events/entidade** + operation_log + manifest; sem upsert — append-only) e
+`persist-daily-summary.mjs` (upsert `daily_summaries` por `(client_id, summary_date)`; agrega as
+análises do dia; **Telegram opcional com fallback log-only**). Skills
+`funnel-analytics-cliente-exemplo-campaign` (Meta **read-only** via MCP; allowed-tools sem writes) e
+`daily-summary-cliente-exemplo`. Crons no `crontab` (08:00 análise, 08:30 resumo). Spec
+`meta-ads-funnel-analytics.md` + **ADR-0004** (schema de análise, antes adiado da Onda 1) +
+**ADR-0024** (análise diária de todas as campanhas) + **ADR-0025** (funil de 7 etapas).
+**Validado:** `node --check` em todos os `.mjs`; lint/typecheck/test verdes (**+10 testes**: funil +
+agregação → 22 no total); **validação live** contra o remoto: `persist-analysis` gravou 1 análise +
+1 snapshot + 1 finding + 7 funnel_events (cadeia CVR conferida: LPV 150/180=0.833, purchase
+8/12=0.667); `persist-daily-summary` agregou o dia e fez upsert; cascade limpou as filhas ao remover
+a análise de teste.
+> ⚠️ **Aceite Meta live PENDENTE:** a leitura real de insights exige o connector **`mcp-meta-ads`**
+> (não conectado — §6.7). O **caminho de escrita** (DB) já foi validado live com spec sintético; os
+> scripts **não tocam a Meta**, então a persistência é independente do connector.
+
 ### ✅ Onda 6 (dashboard Vercel + auth) — concluída (`7d9ffe3`)
 **Entregue:** workspace `web/` (Next.js 15 App Router, React 19, Tailwind 4). `middleware.ts`
 (gate de sessão JWT + **CSP por nonce** setada na request p/ o Next injetar nos próprios scripts +
@@ -312,3 +342,9 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   `_template` static-export + 2 subagents + 2 skills + scripts + ADR-0012/0013/0015/0017 + spec.
   lint/typecheck/test verdes; `next build` do template verde; chain persist→serialize validada live.
   Commit `074603e`, merge ff em master. **Batch {3,6,8} concluído.**
+- **2026-06-23 (retomada — Onda 4)** — análise de funil + resumo diário: libs puras
+  (`funnel.mjs`/`daily-summary.mjs`/`verdict.mjs`) + `persist-analysis.mjs`/`persist-daily-summary.mjs`
+  + 2 skills read-only + 2 crons + ADR-0004/0024/0025 + spec `meta-ads-funnel-analytics`.
+  lint/typecheck/test verdes (22; +10). Validação live do caminho de escrita (7 funnel_events/entidade,
+  CVR conferido, cascade limpo). Aceite Meta live pendente do connector. `wave/4-analytics` → merge ff
+  em master. Antes: confirmado que não havia lanes paralelas 4/7/10 prontas (premissa não se sustentou).
