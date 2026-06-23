@@ -13,11 +13,14 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
-_Atualização: 2026-06-23 — **Onda 3 (Runner Fly.io) concluída e mergeada em master** (`d64173c`).
-Validação live do contrato da fila passou (insere→claim→completed→agent_events; índice único parcial
-barra duplicado). Onda 6 (Dashboard) em construção. **Descoberta:** o batch paralelo `{3,6,8}` em
-worktrees foi abortado pelo limite **antes de qualquer commit** — branches estavam vazias (== master),
-`wave/8` nunca existiu; worktree órfã removida. Reconstruindo sequencialmente 3→6→8, inline._
+_Atualização: 2026-06-23 — **Batch {3, 6, 8} concluído e mergeado em master**, sequencialmente, inline:
+Onda 3 Runner (`d64173c`), Onda 6 Dashboard (`7d9ffe3`), Onda 8 Landing pages (`074603e`). Cada onda
+teve spec/ADR antes do código, lint/typecheck/(build)/test verdes e **validação live** contra o
+Supabase remoto. **Descoberta:** o batch paralelo em worktrees da sessão anterior foi abortado pelo
+limite **antes de qualquer commit** — branches estavam vazias (== master), `wave/8` nunca existiu;
+worktree órfã removida. **Próximas:** 4/5 (analytics/ativação — aceite precisa do `mcp-meta-ads`),
+7 (Nexus, depende da 6 ✅), 9 (depende de 6 ✅ + 8 ✅), 10 (tracking), 11 (CI/CD). Pré-reqs de operação
+pendentes: `flyctl`/`wrangler`/token Cloudflare, `DASHBOARD_PASSWORD`/`AUTH_SECRET`, connector Meta._
 
 _Histórico anterior: 2026-06-21 — Onda 2 **construída** (artefatos prontos e validados estaticamente): briefs, 3 subagents, 4 skills, scripts de runtime REST + imagem, spec + ADRs 0007/0014. lint/typecheck/test verdes; REST validado live contra o remoto (`list-catalog --kind clients` leu o seed). **Aceite live PENDENTE** do connector `mcp-meta-ads` (criar campanha PAUSED). Commit da onda segurado até o aceite live verde._
 
@@ -37,7 +40,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 5 | Ativação + campanha de vendas | ⬜ |
 | 6 | Dashboard (Vercel) + auth | ✅ **Concluída** — commit `7d9ffe3` (merge em master) |
 | 7 | Assistente de voz Nexus | ⬜ |
-| 8 | Sistema de landing pages | 🚧 **em construção** (branch `wave/8-landing`) |
+| 8 | Sistema de landing pages | ✅ **Concluída** — commit `074603e` (merge em master) |
 | 9 | Editor de landing + modo autônomo | ⬜ |
 | 10 | Tracking server-side (Cloudflare Worker) | ⬜ |
 | 11 | Hardening, observabilidade & CI/CD | ⬜ |
@@ -224,6 +227,26 @@ round-trip e rejeita assinatura adulterada.
 > estão **vazios** no `.env.local` (§5/§6.3) — gerar antes de subir o servidor/Vercel. `next.config`
 > fixa `outputFileTracingRoot` na raiz do repo (há outro lockfile no `$HOME`).
 
+### ✅ Onda 8 (sistema de landing pages) — concluída (`074603e`)
+**Entregue:** `packages/lp-render` (`@template/lp-render`, **zero-dependência**): tipos
+ContentDoc/Theme/Settings, catálogo de **17 seções** (`SECTIONS`), serializer `serializeContentDoc`/
+`deserializeLandingPage` (**round-trip lossless testado**), libs `utm`/`consent`/`checkout`/`affiliate`
+(sem PII, cookie `lp_*`). `landing-pages/_template` (Next.js **static export** que lê `content/*`
+gerados — `next build` verde). Subagents `landing-page-architect` (estrutura) + `lp-copywriter` (copy).
+Skills `create-landing-page-cliente-exemplo` (rascunho `noindex` no Supabase + enfileira
+`landing_publish`) e `publish-landing-page-cliente-exemplo` (serializa do banco → build em cópia
+isolada → `wrangler deploy` → status). Scripts `persist-landing-page.mjs`, `serialize-landing-page.ts`
+(tsx), `publish-landing-page.sh`, `update-landing-status.mjs`. Spec `landing-page-generation.md` +
+ADR-0012/0013/0015/0017.
+**Validado:** lint/typecheck/test verdes (8 testes novos, incl. round-trip); `next build` do `_template`
+verde (static export → `out/`); **validação live**: `persist` gravou rascunho `noindex` + 3 seções +
+enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o ContentDoc do banco e gerou
+`content-spec.json`/`messages/pt.json`/`theme.css`; cleanup ok (cascade removeu seções + job).
+> ⚠️ **Gotcha descoberto:** rodar `npm install` no `_template` **dentro do monorepo** faz o npm
+> injetar uma dep `file:../..` (detecta o root como workspace). Por isso o lockfile do template é
+> **gitignored** e o publish builda numa **cópia em `mktemp` fora do repo**.
+> ⚠️ **Fora do gate de código:** deploy real no Cloudflare Pages (precisa `wrangler` + token, §5/§6).
+
 ---
 
 ## 9. Integrações de ambiente & segundo cérebro (pós-Onda 0)
@@ -285,3 +308,7 @@ round-trip e rejeita assinatura adulterada.
 - **2026-06-23 (Onda 6)** — dashboard `web/` Next.js 15 + auth (middleware/JWT/CSP, services
   server-side, Hono, Upstash) + ADR-0005/0006 + spec. lint/typecheck/build verdes; mecânicas
   validadas live (seed + auth). Raiz ignora `web/**`. Commit `7d9ffe3`, merge ff em master.
+- **2026-06-23 (Onda 8)** — `@template/lp-render` (17 seções + serializer round-trip + libs) +
+  `_template` static-export + 2 subagents + 2 skills + scripts + ADR-0012/0013/0015/0017 + spec.
+  lint/typecheck/test verdes; `next build` do template verde; chain persist→serialize validada live.
+  Commit `074603e`, merge ff em master. **Batch {3,6,8} concluído.**
