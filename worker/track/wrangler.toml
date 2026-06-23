@@ -1,0 +1,26 @@
+# Worker de tracking server-side (Onda 10 / ADR-0021). Deploy via `wrangler deploy`.
+# Segredos (SUPABASE_URL, SUPABASE_SECRET_KEY) entram por `wrangler secret put` — NUNCA aqui.
+name = "track"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+workers_dev = false
+
+# Rota de produção: subdomínio dedicado de tracking (placeholder example.com — trocar ao operar).
+routes = [{ pattern = "track.example.com/*", zone_name = "example.com" }]
+
+[vars]
+# CORS por sufixo de domínio: só origens https *.example.com (e o apex) podem postar em /e.
+ALLOWED_ORIGIN_SUFFIX = ".example.com"
+RATE_LIMIT_MAX = "60"
+RATE_LIMIT_WINDOW_SEC = "60"
+
+# D1: armazenamento NO-PII ao edge (schema em schema.sql). IDs preenchidos por `wrangler d1 create`.
+[[d1_databases]]
+binding = "TRACK_DB"
+database_name = "track"
+database_id = "PLACEHOLDER_D1_DATABASE_ID"
+
+# KV: contadores de rate limit por IP (janela fixa). ID por `wrangler kv namespace create`.
+[[kv_namespaces]]
+binding = "RATE_KV"
+id = "PLACEHOLDER_KV_NAMESPACE_ID"

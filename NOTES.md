@@ -16,11 +16,13 @@
 _Atualização: 2026-06-23 (retomada pós-renovação do plano) — **Onda 4 (Analytics) construída inline e
 pronta para merge** (`wave/4-analytics`): funil de 7 etapas + resumo diário, libs puras testadas,
 2 skills read-only, 2 crons, ADRs 0004/0024/0025 + spec; lint/typecheck/test verdes (22) + validação
-live do caminho de escrita. **Descoberta importante:** a premissa de "3 lanes paralelas (4/7/10) com
-sub-agentes prontos para merge" **não se confirmou** — só existiam `master` e `wave/7-nexus` (vazia,
-== master); não havia `wave/4`/`wave/10`, worktrees extras nem sub-agentes. Plano renovado adotou
-**sequencial inline 4 → 10 → 7** (decisão do usuário). **Próximas:** Onda 10 (Tracking Worker),
-depois Onda 7 (Nexus)._
+live do caminho de escrita. Em seguida **Onda 10 (Tracking Worker) construída e mergeada**
+(`wave/10-tracking`): Worker `POST /e` NO-PII + CORS por sufixo + rate limit + D1/espelho Supabase +
+ADR-0021 + threat model STRIDE; 35 testes verdes + validação live do espelho. **Descoberta
+importante:** a premissa de "3 lanes paralelas (4/7/10) com sub-agentes prontos para merge" **não se
+confirmou** — só existiam `master` e `wave/7-nexus` (vazia, == master); não havia `wave/4`/`wave/10`,
+worktrees extras nem sub-agentes. Plano renovado adotou **sequencial inline 4 → 10 → 7** (decisão do
+usuário). **Próxima:** Onda 7 (Nexus) — última do batch._
 
 _Histórico anterior: 2026-06-23 — **Batch {3, 6, 8} concluído e mergeado em master**, sequencialmente, inline:
 Onda 3 Runner (`d64173c`), Onda 6 Dashboard (`7d9ffe3`), Onda 8 Landing pages (`074603e`). Cada onda
@@ -51,7 +53,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 7 | Assistente de voz Nexus | ⬜ |
 | 8 | Sistema de landing pages | ✅ **Concluída** — commit `074603e` (merge em master) |
 | 9 | Editor de landing + modo autônomo | ⬜ |
-| 10 | Tracking server-side (Cloudflare Worker) | ⬜ |
+| 10 | Tracking server-side (Cloudflare Worker) | ✅ **Concluída** — `wave/10-tracking` (merge em master); deploy Cloudflare pendente |
 | 11 | Hardening, observabilidade & CI/CD | ⬜ |
 
 **Modo de trabalho:** uma onda por sessão; commit atômico por onda (Conventional Commits);
@@ -238,6 +240,27 @@ a análise de teste.
 > (não conectado — §6.7). O **caminho de escrita** (DB) já foi validado live com spec sintético; os
 > scripts **não tocam a Meta**, então a persistência é independente do connector.
 
+### ✅ Onda 10 (tracking server-side — Cloudflare Worker) — concluída (`wave/10-tracking`)
+**Entregue:** `worker/track/` (workspace `@template/track`) — Worker com **endpoint único `POST /e`**.
+`src/event.ts` (sanitização **NO-PII** pura: allowlist de saída → e-mail/telefone viram
+`has_email`/`has_phone` e são **descartados**; `event_type`/UTMs por allowlist; value em centavos),
+`src/cors.ts` (CORS por **sufixo de domínio** `*.example.com`, reflete origem, nunca `*`),
+`src/ratelimit.ts` (janela fixa por IP em KV, fail-open só no rate limit), `src/sinks.ts` (D1
+`INSERT OR IGNORE` + espelho Supabase `lp_events` via REST+service_role, idempotente por `event_id`),
+`src/fanout.ts` (CAPI/GA4/Google Ads — ponto de extensão, no-op até cofre de segredos),
+`src/types.ts` (shims mínimos de bindings CF — evita depender de `@cloudflare/workers-types` no
+typecheck raiz `types:["node"]`). `wrangler.toml` (`track.example.com`, `ALLOWED_ORIGIN_SUFFIX`,
+bindings `TRACK_DB`/`RATE_KV`), `schema.sql` (D1). Spec `tracking-server-side.md` + **ADR-0021** +
+**threat model STRIDE** (`docs/security/threats/tracking-worker-stride.md`).
+**Validado:** lint/typecheck/test verdes (**+13 testes** → 35 no total: NO-PII por allowlist, CORS por
+sufixo incl. ataques de sufixo, rate limit/janela). **Validação live:** réplica fiel do
+`mirrorToSupabase` (REST+service_role) — 2 POSTs do mesmo `event_id` → 1 linha em `lp_events`
+(idempotência), flags corretas, sem PII; cleanup ok.
+> ⚠️ **Imports sem extensão** (convenção do monorepo, moduleResolution Bundler). `noPropertyAccess
+> FromIndexSignature` exige acesso por colchetes em `Record<string,unknown>` (gotcha do `event.ts`).
+> ⚠️ **Fora do gate de código (operação):** `wrangler` + token Cloudflare; criar D1/KV e preencher os
+> IDs no toml (placeholders); `wrangler secret put` dos segredos do Supabase; deploy real do Worker.
+
 ### ✅ Onda 6 (dashboard Vercel + auth) — concluída (`7d9ffe3`)
 **Entregue:** workspace `web/` (Next.js 15 App Router, React 19, Tailwind 4). `middleware.ts`
 (gate de sessão JWT + **CSP por nonce** setada na request p/ o Next injetar nos próprios scripts +
@@ -348,3 +371,9 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   lint/typecheck/test verdes (22; +10). Validação live do caminho de escrita (7 funnel_events/entidade,
   CVR conferido, cascade limpo). Aceite Meta live pendente do connector. `wave/4-analytics` → merge ff
   em master. Antes: confirmado que não havia lanes paralelas 4/7/10 prontas (premissa não se sustentou).
+- **2026-06-23 (retomada — Onda 10)** — Worker de tracking `worker/track/` (`POST /e`): event.ts
+  (NO-PII por allowlist) + cors.ts (sufixo) + ratelimit.ts (KV janela fixa) + sinks.ts (D1 + espelho
+  Supabase) + fanout.ts (stub) + types.ts (shims CF) + wrangler.toml + schema.sql. Spec
+  `tracking-server-side` + ADR-0021 + threat model STRIDE. lint/typecheck/test verdes (35; +13).
+  Validação live do espelho lp_events (idempotência por event_id, NO-PII). `wave/10-tracking` → merge
+  ff em master. Deploy Cloudflare pendente (operação).
