@@ -1,0 +1,16 @@
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+  poweredByHeader: false,
+  // Monorepo: fixa a raiz de tracing no repo (há outros lockfiles no $HOME do dev).
+  outputFileTracingRoot: repoRoot,
+  // O lint roda como step próprio (`npm run lint`, ESLint flat); não duplicar no build.
+  eslint: { ignoreDuringBuilds: true },
+};
+
+export default nextConfig;

@@ -15,6 +15,7 @@ export default tseslint.config(
       '**/out/**',
       'venv/**',
       'landing-pages/_template/**',
+      'web/**',
     ],
   },
   js.configs.recommended,
