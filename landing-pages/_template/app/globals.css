@@ -1,0 +1,59 @@
+/* Estilos base do template. Usa as CSS custom properties geradas em content/theme.css. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--lp-color-bg, #0a0a0a);
+  color: var(--lp-color-fg, #fafafa);
+  font-family: var(--lp-font-body, system-ui, sans-serif);
+  line-height: 1.6;
+}
+
+.lp-container {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+
+.lp-section {
+  padding: 4rem 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--lp-color-fg, #fff) 8%, transparent);
+}
+
+.section-heading {
+  font-family: var(--lp-font-heading, system-ui, sans-serif);
+  font-size: 2rem;
+  margin-bottom: 1rem;
+}
+
+.section-body {
+  font-size: 1.125rem;
+  opacity: 0.85;
+  margin-bottom: 1rem;
+}
+
+.section-list {
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.section-list li::before {
+  content: '✓';
+  color: var(--lp-color-accent, #22c55e);
+  margin-right: 0.5rem;
+}
+
+.lp-cta {
+  display: inline-block;
+  margin-top: 1.5rem;
+  padding: 0.75rem 1.5rem;
+  background: var(--lp-color-primary, #2563eb);
+  color: #fff;
+  border-radius: var(--lp-radius, 0.5rem);
+  text-decoration: none;
+  font-weight: 600;
+}

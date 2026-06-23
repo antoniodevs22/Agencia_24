@@ -1,0 +1,70 @@
+{
+  "settings": {
+    "locale": "pt-BR",
+    "currency": "BRL",
+    "noindex": true,
+    "checkoutUrl": "https://pay.example.com/c/abc",
+    "priceCents": 19700,
+    "trackingId": null
+  },
+  "sections": [
+    {
+      "type": "hero",
+      "position": 0,
+      "enabled": true,
+      "config": { "imageUrl": "", "align": "center" },
+      "text": {
+        "headline": "hero.0.headline",
+        "subheadline": "hero.0.subheadline",
+        "ctaLabel": "hero.0.ctaLabel"
+      }
+    },
+    {
+      "type": "benefits",
+      "position": 4,
+      "enabled": true,
+      "config": { "columns": 3 },
+      "text": {
+        "headline": "benefits.4.headline",
+        "items": ["benefits.4.items.0", "benefits.4.items.1", "benefits.4.items.2"]
+      }
+    },
+    {
+      "type": "offer",
+      "position": 8,
+      "enabled": true,
+      "config": { "highlight": true },
+      "text": {
+        "headline": "offer.8.headline",
+        "priceLabel": "offer.8.priceLabel",
+        "ctaLabel": "offer.8.ctaLabel",
+        "includes": ["offer.8.includes.0", "offer.8.includes.1"]
+      }
+    },
+    {
+      "type": "faq",
+      "position": 13,
+      "enabled": true,
+      "config": {},
+      "text": {
+        "headline": "faq.13.headline",
+        "questions": ["faq.13.questions.0", "faq.13.questions.1"],
+        "answers": ["faq.13.answers.0", "faq.13.answers.1"]
+      }
+    },
+    {
+      "type": "cta",
+      "position": 15,
+      "enabled": true,
+      "config": {},
+      "text": { "headline": "cta.15.headline", "ctaLabel": "cta.15.ctaLabel" }
+    },
+    {
+      "type": "footer",
+      "position": 16,
+      "enabled": true,
+      "config": {},
+      "text": { "companyName": "footer.16.companyName", "legal": "footer.16.legal", "links": [] }
+    }
+  ]
+}

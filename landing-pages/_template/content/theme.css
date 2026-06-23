@@ -1,0 +1,9 @@
+:root {
+  --lp-color-primary: #2563eb;
+  --lp-color-bg: #0a0a0a;
+  --lp-color-fg: #fafafa;
+  --lp-color-accent: #22c55e;
+  --lp-font-heading: Inter, sans-serif;
+  --lp-font-body: Inter, sans-serif;
+  --lp-radius: 0.5rem;
+}

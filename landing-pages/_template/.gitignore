@@ -1,0 +1,10 @@
+# Next.js / static export
+/.next/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+node_modules/
+
+# Lockfile é gerado por-LP ao clonar/instalar; instalar AQUI (dentro do monorepo) injeta uma
+# dep file:../.. indevida no lockfile — por isso não o versionamos no template.
+package-lock.json
