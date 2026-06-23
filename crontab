@@ -1,0 +1,14 @@
+# crontab do runner (lido pelo supercronic). Onda 3 — ADR-0001.
+# Formato cron padrão de 5 campos: min hora dia mês dia-semana. TZ=America/Sao_Paulo (fly.toml).
+# Logs vão para stdout/stderr (capturados por `fly logs`); os scripts já fazem seu próprio tee.
+
+# Fila: processa 1 job de agent_jobs por minuto (lock impede sobreposição de ticks).
+* * * * * /app/scripts/poll-agent-jobs.sh
+
+# Skills recorrentes por cron (exemplos do template — ajustar ao operar):
+# Onda 2 — cria a campanha de tráfego do cliente-exemplo todo dia às 09:00.
+0 9 * * * /app/scripts/run-skill.sh create-traffic-cliente-exemplo-campaign
+
+# Ondas 4/5 entram aqui quando existirem (análise diária, resumo, vendas):
+# 0 8 * * * /app/scripts/run-skill.sh funnel-analytics-cliente-exemplo-campaign
+# 30 8 * * * /app/scripts/run-skill.sh daily-summary-cliente-exemplo

@@ -1,0 +1,28 @@
+# Runner headless no Fly.io (Onda 3 — ADR-0001).
+# Placeholder do template: app `meta-ads-agents` (trocar pelo nome real ao operar).
+# SEM [http_service]: o runner não expõe porta nenhuma — só faz polling de saída do Supabase.
+app = "meta-ads-agents"
+primary_region = "gru"  # São Paulo, perto do Supabase (sa-east-1) e da Vercel (gru1).
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # Apenas NÃO-segredos. Tudo sensível (SUPABASE_*, OPENAI_*, etc.) vem de `fly secrets set`.
+  TZ = "America/Sao_Paulo"
+  RUNNER_LOG_DIR = "/app/logs"
+  RUNNER_LOCK_DIR = "/tmp/agent-jobs.lock"
+  CLAUDE_CONFIG_DIR = "/root/.claude"
+
+# Volume persistente: guarda o OAuth do Claude Code CLI (login uma vez, sobrevive a deploys).
+[mounts]
+  source = "claude_oauth"
+  destination = "/root/.claude"
+
+# Máquina única sempre ligada (cron precisa rodar 24/7). Sem auto-stop.
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+[processes]
+  app = "supercronic /app/crontab"
