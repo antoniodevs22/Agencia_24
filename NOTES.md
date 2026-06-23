@@ -35,9 +35,9 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 3 | Runner Fly.io (cron + fila) | ✅ **Concluída** — commit `d64173c` (merge em master) |
 | 4 | Analytics (funil + resumo diário) | ⬜ |
 | 5 | Ativação + campanha de vendas | ⬜ |
-| 6 | Dashboard (Vercel) + auth | 🚧 **em construção** (branch `wave/6-dashboard`) |
+| 6 | Dashboard (Vercel) + auth | ✅ **Concluída** — commit `7d9ffe3` (merge em master) |
 | 7 | Assistente de voz Nexus | ⬜ |
-| 8 | Sistema de landing pages | ⬜ |
+| 8 | Sistema de landing pages | 🚧 **em construção** (branch `wave/8-landing`) |
 | 9 | Editor de landing + modo autônomo | ⬜ |
 | 10 | Tracking server-side (Cloudflare Worker) | ⬜ |
 | 11 | Hardening, observabilidade & CI/CD | ⬜ |
@@ -205,6 +205,25 @@ duplicado; cleanup). Mapeamento do stream testado (`start→decision→step→en
 > `mcp-meta-ads`, §6.7). O **registro do hook** em `.claude/settings.json → hooks` é passo de operação
 > (o arquivo do hook está pronto; snippet na spec).
 
+### ✅ Onda 6 (dashboard Vercel + auth) — concluída (`7d9ffe3`)
+**Entregue:** workspace `web/` (Next.js 15 App Router, React 19, Tailwind 4). `middleware.ts`
+(gate de sessão JWT + **CSP por nonce** setada na request p/ o Next injetar nos próprios scripts +
+HSTS/X-Frame-Options/X-Content-Type-Options/Referrer-Policy). `lib/auth.ts` (SHA-256 Web Crypto em
+tempo constante + JWT HS256 jose, cookie `httpOnly`/`Secure`/`SameSite=Lax`). `lib/env.ts` (Zod
+**lazy** — build passa sem segredos). `lib/supabase.ts` + `lib/services/*` (leituras tipadas
+server-side via service_role: clients/campaigns/analyses/funnel/landing; `enqueueJob` só insere em
+`agent_jobs` — base p/ Nexus). `lib/ratelimit.ts` (Upstash, fail-open só no rate limit). Páginas:
+login + grupo `(dashboard)` overview/analyses/funnel/landing-pages/clients/[slug] (force-dynamic).
+API **Hono** em `app/api/[[...route]]/route.ts` (login/logout/me). Spec `web-dashboard-nexus.md` +
+ADR-0005/0006. ESLint flat próprio do `web/`; **raiz passou a ignorar `web/**`**.
+**Validado:** `cd web` → `npm run lint` + `typecheck` + `build` **verdes** (build gera as 8 rotas,
+páginas de dados como `ƒ Dynamic`, middleware 52.9 kB). Validação live das mecânicas: overview lê o
+seed `Cliente Exemplo` via service_role; auth SHA-256 confere (correto sim / errado não), JWT faz
+round-trip e rejeita assinatura adulterada.
+> ⚠️ **Pré-requisito de operação:** `DASHBOARD_PASSWORD` (hash SHA-256) e `AUTH_SECRET` (≥32 bytes)
+> estão **vazios** no `.env.local` (§5/§6.3) — gerar antes de subir o servidor/Vercel. `next.config`
+> fixa `outputFileTracingRoot` na raiz do repo (há outro lockfile no `$HOME`).
+
 ---
 
 ## 9. Integrações de ambiente & segundo cérebro (pós-Onda 0)
@@ -263,3 +282,6 @@ duplicado; cleanup). Mapeamento do stream testado (`start→decision→step→en
   (`agent-a02dfec96a5e5a66b`) removida. Decisão: **reconstruir inline, sequencial 3→6→8**.
 - **2026-06-23 (Onda 3)** — runner Fly.io: Dockerfile/fly.toml/crontab + scripts (poll/run/emit/lib) +
   hook + spec + ADR-0001. Validação live do contrato da fila passou. Commit `d64173c`, merge ff em master.
+- **2026-06-23 (Onda 6)** — dashboard `web/` Next.js 15 + auth (middleware/JWT/CSP, services
+  server-side, Hono, Upstash) + ADR-0005/0006 + spec. lint/typecheck/build verdes; mecânicas
+  validadas live (seed + auth). Raiz ignora `web/**`. Commit `7d9ffe3`, merge ff em master.
