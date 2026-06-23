@@ -21,6 +21,7 @@ crie um novo ADR que substitui o anterior (atualize o Status do antigo).
 | 0015 | LP editável no Supabase | 8 |
 | 0016 | Tabela `products` | 1 |
 | 0017 | Pacote `@template/lp-render` | 8 |
+| 0018 | Assistente de voz Nexus | 7 |
 | 0019 | Modo autônomo do Nexus | 9 |
 | 0020 | Live review | 9 |
 | 0021 | Tracking server-side | 10 |

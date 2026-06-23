@@ -10,6 +10,14 @@ import {
 } from '@/lib/auth';
 import { checkLoginRateLimit } from '@/lib/ratelimit';
 import { getEnv } from '@/lib/env';
+import { runChat } from '@/lib/nexus/chat';
+import { sanitizeHistory } from '@/lib/nexus/memory';
+import { verifyConfirmationToken } from '@/lib/nexus/confirm';
+import { resolveNexusAction } from '@/lib/nexus/skills';
+import { transcribe, SttNotConfiguredError } from '@/lib/nexus/stt';
+import { synthesize, TtsNotConfiguredError } from '@/lib/nexus/tts';
+import { getClientBySlug } from '@/lib/services/clients';
+import { enqueueJob, listRecentJobs } from '@/lib/services/jobs';
 
 // API do dashboard via Hono (ADR-0005). Auth + endpoints JSON. Roda em Node (jose/Web Crypto ok).
 export const runtime = 'nodejs';
@@ -82,6 +90,96 @@ app.post('/auth/logout', (c) => {
 
 // Protegido pelo middleware (exige sessão).
 app.get('/me', (c) => c.json({ authed: true }));
+
+// ── Nexus (Onda 7) — todas protegidas pelo middleware (exigem sessão) ─────────
+const nexusChatSchema = z.object({
+  message: z.string().min(1).max(2000),
+  history: z.array(z.unknown()).max(40).optional(),
+});
+
+// Fala/histórico são DADO hostil → validados aqui antes de virar prompt (anti prompt-injection).
+app.post('/nexus/chat', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = nexusChatSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+  try {
+    const history = sanitizeHistory(parsed.data.history ?? []);
+    const result = await runChat(history, parsed.data.message);
+    return c.json(result);
+  } catch (err) {
+    return c.json({ error: 'nexus_error', detail: String(err).slice(0, 160) }, 502);
+  }
+});
+
+const nexusConfirmSchema = z.object({ token: z.string().min(1).max(4096) });
+
+// Confirmação em dois turnos: só aqui (com token assinado) uma proposta vira job em agent_jobs.
+app.post('/nexus/confirm', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = nexusConfirmSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+
+  const claims = await verifyConfirmationToken(parsed.data.token);
+  if (!claims) return c.json({ error: 'invalid_or_expired' }, 400);
+
+  // Defesa em profundidade: re-valida a allowlist mesmo com token válido.
+  const resolved = resolveNexusAction(claims.intent, claims.client_slug, claims.product_slug);
+  if (!resolved.ok) return c.json({ error: 'forbidden_action', detail: resolved.error }, 403);
+
+  const client = await getClientBySlug(claims.client_slug);
+  if (!client) return c.json({ error: 'client_not_found' }, 404);
+
+  try {
+    const job = await enqueueJob({
+      clientId: client.id,
+      skill: resolved.resolved.action.slug,
+      kind: resolved.resolved.action.kind,
+      args: resolved.resolved.args,
+      requestedBy: 'nexus',
+    });
+    return c.json({ ok: true, job: { id: job.id, skill: job.skill, kind: job.kind } });
+  } catch (err) {
+    // Índice único parcial barra job ativo duplicado (idempotência da fila).
+    return c.json({ error: 'enqueue_failed', detail: String(err).slice(0, 160) }, 409);
+  }
+});
+
+// STT (opcional): áudio → texto. Sem OPENAI_API_KEY → 501 (UI cai para texto).
+app.post('/nexus/stt', async (c) => {
+  const form = await c.req.formData().catch(() => null);
+  const audio = form?.get('audio');
+  if (!(audio instanceof Blob)) return c.json({ error: 'no_audio' }, 400);
+  try {
+    return c.json({ text: await transcribe(audio) });
+  } catch (err) {
+    if (err instanceof SttNotConfiguredError) return c.json({ error: 'stt_unavailable' }, 501);
+    return c.json({ error: 'stt_error' }, 502);
+  }
+});
+
+const nexusTtsSchema = z.object({ text: z.string().min(1).max(2000) });
+
+// TTS (opcional): texto → áudio MPEG. Sem ElevenLabs → 501 (UI mostra só o texto).
+app.post('/nexus/tts', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = nexusTtsSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+  try {
+    const audio = await synthesize(parsed.data.text);
+    return c.body(audio, 200, { 'Content-Type': 'audio/mpeg' });
+  } catch (err) {
+    if (err instanceof TtsNotConfiguredError) return c.json({ error: 'tts_unavailable' }, 501);
+    return c.json({ error: 'tts_error' }, 502);
+  }
+});
+
+// Atividade recente do runner (feed do widget): últimos jobs da fila.
+app.get('/nexus/narrations', async (c) => {
+  const jobs = await listRecentJobs(10);
+  return c.json({
+    jobs: jobs.map((j) => ({ id: j.id, skill: j.skill, status: j.status, created_at: j.created_at })),
+  });
+});
 
 export const GET = handle(app);
 export const POST = handle(app);

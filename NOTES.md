@@ -22,7 +22,10 @@ ADR-0021 + threat model STRIDE; 35 testes verdes + validação live do espelho. 
 importante:** a premissa de "3 lanes paralelas (4/7/10) com sub-agentes prontos para merge" **não se
 confirmou** — só existiam `master` e `wave/7-nexus` (vazia, == master); não havia `wave/4`/`wave/10`,
 worktrees extras nem sub-agentes. Plano renovado adotou **sequencial inline 4 → 10 → 7** (decisão do
-usuário). **Próxima:** Onda 7 (Nexus) — última do batch._
+usuário). Por fim **Onda 7 (Nexus) construída e mergeada** (`wave/7-nexus`): chat loop com tools de
+leitura diretas + escrita só via fila com confirmação em dois turnos (token assinado), allowlist
+slug→skill, anti-injection, voz degradável; 47 testes + validação live da fila + loop por stubs
+(aceite LLM real adiado por falta de créditos de API). **Batch {4, 10, 7} concluído.**_
 
 _Histórico anterior: 2026-06-23 — **Batch {3, 6, 8} concluído e mergeado em master**, sequencialmente, inline:
 Onda 3 Runner (`d64173c`), Onda 6 Dashboard (`7d9ffe3`), Onda 8 Landing pages (`074603e`). Cada onda
@@ -50,7 +53,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 4 | Analytics (funil + resumo diário) | ✅ **Concluída** — `wave/4-analytics` (merge em master); aceite Meta live pendente |
 | 5 | Ativação + campanha de vendas | ⬜ |
 | 6 | Dashboard (Vercel) + auth | ✅ **Concluída** — commit `7d9ffe3` (merge em master) |
-| 7 | Assistente de voz Nexus | ⬜ |
+| 7 | Assistente de voz Nexus | ✅ **Concluída** — `wave/7-nexus` (merge em master); voz real + aceite LLM live pendentes |
 | 8 | Sistema de landing pages | ✅ **Concluída** — commit `074603e` (merge em master) |
 | 9 | Editor de landing + modo autônomo | ⬜ |
 | 10 | Tracking server-side (Cloudflare Worker) | ✅ **Concluída** — `wave/10-tracking` (merge em master); deploy Cloudflare pendente |
@@ -261,6 +264,32 @@ sufixo incl. ataques de sufixo, rate limit/janela). **Validação live:** répli
 > ⚠️ **Fora do gate de código (operação):** `wrangler` + token Cloudflare; criar D1/KV e preencher os
 > IDs no toml (placeholders); `wrangler secret put` dos segredos do Supabase; deploy real do Worker.
 
+### ✅ Onda 7 (assistente de voz Nexus) — concluída (`wave/7-nexus`)
+**Entregue (núcleo seguro + voz degradável — decisão do usuário):** `web/lib/nexus/` —
+`skills.ts` (**allowlist server-side intent→slug** + charset de args; texto livre NUNCA vira skill),
+`confirm.ts` (**token de confirmação assinado** HS256/AUTH_SECRET — dois turnos, sem `confirm=true`
+livre), `prompt.ts` (anti-injection), `anthropic.ts` (Messages API via fetch cru, sem SDK),
+`tools.ts` (leitura direta via services / `propose_action` = só proposta), `loop.ts` (orquestração
+**pura por injeção** — testável por stubs), `chat.ts` (fiação real), `memory.ts` (sanitização de
+histórico), `stt.ts`/`tts.ts` (OpenAI Whisper / ElevenLabs — **opcionais, degradam p/ texto**).
+`components/nexus/` (NexusWidget + useVoice c/ VAD auto-stop + Visualizer + `vad.ts` puro). Endpoints
+Hono `POST /api/nexus/{chat,confirm,stt,tts}` + `GET /nexus/narrations` (gate de sessão). Widget no
+layout `(dashboard)`. `getNexusEnv()` lazy (separado do dashboard). Spec `nexus-voice-assistant.md`
+(SPEC-016) + **ADR-0018**.
+**Modelo:** `NEXUS_MODEL` default **`claude-sonnet-4-6`** (decisão SPEC §10: latência p/ voz),
+configurável por env.
+**Validado:** lint/typecheck verdes (raiz + `web/`); **`next build` verde** (8 rotas); testes verdes
+(**47 no total, +9**: allowlist, sanitização, VAD, contrato do loop por stubs). **Live (remoto):**
+ação `create_traffic` confirmada → `agent_jobs` pending (skill/kind/args corretos) → `claim_agent_job`
+reivindica (claimed); índice único parcial barra duplicado; cleanup.
+> ⚠️ **Aceite LLM live MOCKADO:** o usuário está sem créditos na API Anthropic — o teste dinâmico do
+> chat loop foi substituído por **stubs** (contrato: leitura round-trip, propose→confirmação, escrita
+> nunca executa, tool desconhecida recusada). Rodar o LLM de verdade fica pendente de créditos.
+> ⚠️ **Voz real / wake-word / screen-vision fora do gate de código:** STT/TTS exigem chaves
+> (ElevenLabs/Picovoice vazias) + browser; Picovoice/visão ficaram fora desta onda (ponto de extensão).
+> ⚠️ **Refactor:** o loop foi extraído para `loop.ts` (puro, injeção de deps) para ser testável sem
+> `server-only`/rede — `import type` de módulos server-only é apagado em runtime.
+
 ### ✅ Onda 6 (dashboard Vercel + auth) — concluída (`7d9ffe3`)
 **Entregue:** workspace `web/` (Next.js 15 App Router, React 19, Tailwind 4). `middleware.ts`
 (gate de sessão JWT + **CSP por nonce** setada na request p/ o Next injetar nos próprios scripts +
@@ -377,3 +406,11 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   `tracking-server-side` + ADR-0021 + threat model STRIDE. lint/typecheck/test verdes (35; +13).
   Validação live do espelho lp_events (idempotência por event_id, NO-PII). `wave/10-tracking` → merge
   ff em master. Deploy Cloudflare pendente (operação).
+- **2026-06-23 (retomada — Onda 7)** — assistente Nexus: `web/lib/nexus/*` (allowlist intent→slug,
+  token de confirmação assinado, prompt anti-injection, Messages API via fetch, tools leitura/propose,
+  loop puro por injeção, memory, stt/tts opcionais) + `components/nexus/*` (widget/useVoice/VAD/
+  visualizer) + endpoints Hono `/api/nexus/*` + ADR-0018 + spec nexus-voice-assistant + `getNexusEnv`.
+  NEXUS_MODEL default sonnet-4-6 (SPEC §10). lint/typecheck/build verdes (raiz + web); testes 47 (+9).
+  Live: confirm→agent_jobs→claim. Aceite LLM **mockado por stubs** (sem créditos de API). Loop
+  extraído p/ `loop.ts` (testável sem server-only). `wave/7-nexus` → merge ff em master.
+  **Batch {4,10,7} concluído.**

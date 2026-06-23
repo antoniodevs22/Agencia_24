@@ -33,3 +33,33 @@ export function getEnv(): ServerEnv {
   cached = parsed.data;
   return cached;
 }
+
+// ── Nexus (Onda 7) ───────────────────────────────────────────────────────────
+// Schema próprio + lazy: o dashboard não depende das chaves do Nexus. STT/TTS são opcionais
+// (degradam sem chave, como o rate limit). NEXUS_MODEL default = claude-opus-4-8 (mais capaz).
+const nexusEnvSchema = z.object({
+  CLAUDE_API_KEY: z.string().min(1),
+  // Default claude-sonnet-4-6 (decisão do SPEC §10: latência para voz). Operador pode trocar via env.
+  NEXUS_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
+  // STT (OpenAI Whisper) — opcional; sem a chave, /nexus/stt responde 501.
+  OPENAI_API_KEY: z.string().min(1).optional(),
+  // TTS (ElevenLabs) — opcional; sem a chave, /nexus/tts responde 501 (UI cai p/ texto).
+  ELEVENLABS_API_KEY: z.string().min(1).optional(),
+  ELEVENLABS_VOICE_ID: z.string().min(1).optional(),
+});
+
+export type NexusEnv = z.infer<typeof nexusEnvSchema>;
+
+let nexusCached: NexusEnv | null = null;
+
+/** Env do Nexus (lazy + cacheado). Lança claro se o CLAUDE_API_KEY obrigatório faltar. */
+export function getNexusEnv(): NexusEnv {
+  if (nexusCached) return nexusCached;
+  const parsed = nexusEnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    const missing = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
+    throw new Error(`Configuração do Nexus inválida/ausente: ${missing}`);
+  }
+  nexusCached = parsed.data;
+  return nexusCached;
+}
