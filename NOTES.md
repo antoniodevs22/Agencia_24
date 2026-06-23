@@ -347,7 +347,8 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   (7 nós / 10 arestas mapeando os 3 planos + banco-hub + externos).
 - Registrado nos hubs: `02_Projetos/00_Mapa_Mestre.md` (seção *Projetos Ativos*) e
   `00_Engine_Claude/index_vault.md` (seção *Projetos Ativos*).
-- Grafo RAG sincronizado via graphify: **1417 nós / 1344 arestas / 150 comunidades** (era 1313/1206/138).
+- Grafo RAG sincronizado via graphify: **1422 nós / 1349 arestas / 148 comunidades**
+  (era 1417/1344/150; atualizado no marco do batch {4,10,7} em 2026-06-23).
 
 ### Insights de ambiente (p/ próximas sessões)
 - **Vault real:** `C:\Users\cerqu\Documents\Obsidian\Nexus.AI` (o CLAUDE.md global cita "Obsidian  work",
