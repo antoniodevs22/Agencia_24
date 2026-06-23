@@ -13,7 +13,13 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
-_Última atualização: 2026-06-21 — Onda 2 **construída** (artefatos prontos e validados estaticamente): briefs, 3 subagents, 4 skills, scripts de runtime REST + imagem, spec + ADRs 0007/0014. lint/typecheck/test verdes; REST validado live contra o remoto (`list-catalog --kind clients` leu o seed). **Aceite live PENDENTE** do connector `mcp-meta-ads` (criar campanha PAUSED). Commit da onda segurado até o aceite live verde._
+_Atualização: 2026-06-23 — **Onda 3 (Runner Fly.io) concluída e mergeada em master** (`d64173c`).
+Validação live do contrato da fila passou (insere→claim→completed→agent_events; índice único parcial
+barra duplicado). Onda 6 (Dashboard) em construção. **Descoberta:** o batch paralelo `{3,6,8}` em
+worktrees foi abortado pelo limite **antes de qualquer commit** — branches estavam vazias (== master),
+`wave/8` nunca existiu; worktree órfã removida. Reconstruindo sequencialmente 3→6→8, inline._
+
+_Histórico anterior: 2026-06-21 — Onda 2 **construída** (artefatos prontos e validados estaticamente): briefs, 3 subagents, 4 skills, scripts de runtime REST + imagem, spec + ADRs 0007/0014. lint/typecheck/test verdes; REST validado live contra o remoto (`list-catalog --kind clients` leu o seed). **Aceite live PENDENTE** do connector `mcp-meta-ads` (criar campanha PAUSED). Commit da onda segurado até o aceite live verde._
 
 ---
 
@@ -26,10 +32,10 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 0 | Fundações do repositório | ✅ **Concluída** — commit `a3da76c` |
 | 1 | Camada de dados (Supabase) | ✅ **Concluída** — 6 migrations, `db reset` local + `db push` remoto |
 | 2 | Runtime de skills + 1ª skill (tráfego) | 🚧 **Construída** — artefatos prontos; aceite live pendente do connector `mcp-meta-ads` |
-| 3 | Runner Fly.io (cron + fila) | ⬜ |
+| 3 | Runner Fly.io (cron + fila) | ✅ **Concluída** — commit `d64173c` (merge em master) |
 | 4 | Analytics (funil + resumo diário) | ⬜ |
 | 5 | Ativação + campanha de vendas | ⬜ |
-| 6 | Dashboard (Vercel) + auth | ⬜ |
+| 6 | Dashboard (Vercel) + auth | 🚧 **em construção** (branch `wave/6-dashboard`) |
 | 7 | Assistente de voz Nexus | ⬜ |
 | 8 | Sistema de landing pages | ⬜ |
 | 9 | Editor de landing + modo autônomo | ⬜ |
@@ -180,6 +186,24 @@ servidor por `budget.mjs`); imagem inline em `link_data.picture` via bucket púb
 > ⚠️ **Aceite live PENDENTE:** criar a campanha PAUSED exige o connector **`mcp-meta-ads`** (não
 > conectado — ver §6.7). `image-generate` também ainda não rodou live (gasta OpenAI + escreve no
 > `ad-ingest`). **Commit da Onda 2 segurado** até o aceite live verde (regra: só avança com aceite).
+> _(Nota 2026-06-23: a Onda 2 acabou commitada em `140507a` — o `master` já a contém.)_
+
+### ✅ Onda 3 (runner Fly.io — cron + fila) — concluída (`d64173c`)
+**Entregue:** `Dockerfile` (node:22 + Claude Code CLI + supercronic + wrangler + tsx + jq + Playwright),
+`fly.toml` (app `meta-ads-agents`/gru, volume `/root/.claude` p/ OAuth, **sem `http_service`**),
+`crontab` (poll 1/min + skills recorrentes), `scripts/poll-agent-jobs.sh` (lock `mkdir` →
+`claim_agent_job` → patch `running` → `run-skill` → `completed`/`failed`, **trap** marca `failed` em
+crash), `scripts/run-skill.sh` (valida skill on-disk + charset dos args, `claude -p … stream-json`,
+`tee` de log, `PIPESTATUS` p/ exit code real), `scripts/lib/runner-rest.sh` (curl REST/RPC),
+`scripts/emit-from-stream.py` + `.claude/hooks/emit-agent-event.py` (telemetria best-effort em
+`agent_events`, sem PII). Spec `docs/specs/flyio-cron-campaign-runner.md` + **ADR-0001**.
+**Validado:** `bash -n`/`py_compile` verdes; lint/typecheck/test verdes; **validação live** contra o
+remoto (insere→`claim_agent_job`→`completed`→`agent_events` start/end; índice único parcial barra
+duplicado; cleanup). Mapeamento do stream testado (`start→decision→step→end`, `error` no fail).
+> ⚠️ **Fora do gate de código (operação real):** build da imagem Docker + deploy no Fly (precisa
+> `flyctl`/Docker, ainda não instalados — §3/§6.5) e invocar `claude -p` de fato (precisa do connector
+> `mcp-meta-ads`, §6.7). O **registro do hook** em `.claude/settings.json → hooks` é passo de operação
+> (o arquivo do hook está pronto; snippet na spec).
 
 ---
 
@@ -233,3 +257,9 @@ servidor por `budget.mjs`); imagem inline em `link_data.picture` via bucket púb
   (REST/imagem/persistência) + spec + ADRs 0007/0014; bloco ESLint p/ `.mjs`. lint/typecheck/test
   verdes (1º teste unit: `budget.mjs`); REST validado live contra o remoto. **Aceite live e commit
   da onda pendentes** do connector `mcp-meta-ads`.
+- **2026-06-23 (retomada — batch {3,6,8})** — sessão anterior criou branches/worktree p/ rodar 3
+  agentes em paralelo mas foi cortada pelo limite **antes de qualquer commit**: branches `wave/3-runner`
+  e `wave/6-dashboard` estavam vazias (== master), `wave/8` nunca existiu. Worktree órfã
+  (`agent-a02dfec96a5e5a66b`) removida. Decisão: **reconstruir inline, sequencial 3→6→8**.
+- **2026-06-23 (Onda 3)** — runner Fly.io: Dockerfile/fly.toml/crontab + scripts (poll/run/emit/lib) +
+  hook + spec + ADR-0001. Validação live do contrato da fila passou. Commit `d64173c`, merge ff em master.
