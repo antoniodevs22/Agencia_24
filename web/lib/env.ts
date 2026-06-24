@@ -41,6 +41,8 @@ const nexusEnvSchema = z.object({
   CLAUDE_API_KEY: z.string().min(1),
   // Default claude-sonnet-4-6 (decisão do SPEC §10: latência para voz). Operador pode trocar via env.
   NEXUS_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
+  // Modelo da live review (Onda 9/11) — opinião com visão é ponto de extensão. Opcional, com default.
+  NEXUS_REVIEW_MODEL: z.string().min(1).default('claude-sonnet-4-6'),
   // STT (OpenAI Whisper) — opcional; sem a chave, /nexus/stt responde 501.
   OPENAI_API_KEY: z.string().min(1).optional(),
   // TTS (ElevenLabs) — opcional; sem a chave, /nexus/tts responde 501 (UI cai p/ texto).

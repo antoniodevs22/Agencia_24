@@ -25,6 +25,8 @@ crie um novo ADR que substitui o anterior (atualize o Status do antigo).
 | 0019 | Modo autônomo do Nexus | 9 |
 | 0020 | Live review | 9 |
 | 0021 | Tracking server-side | 10 |
+| 0022 | Observabilidade + erro global + proteção de endpoints | 11 |
+| 0023 | CI/CD com GitHub Actions | 11 |
 | 0024 | Análise diária de todas as campanhas | 4 |
 | 0025 | Funil de conversão | 4 |
 

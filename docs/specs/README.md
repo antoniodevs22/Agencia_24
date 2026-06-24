@@ -15,3 +15,4 @@ Uma spec por feature, escrita **antes** do código (Docs as Code — SPEC §11).
 - `meta-ads-funnel-analytics` (Onda 4)
 - `meta-ads-persistence-schema` (Onda 1)
 - `web-dashboard-nexus` (Onda 6)
+- `hardening-observability-cicd` (Onda 11)

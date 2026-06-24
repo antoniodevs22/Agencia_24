@@ -13,6 +13,22 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
+_Atualização: 2026-06-24 (**Onda 11 — Hardening, observabilidade & CI/CD — construída e mergeada** inline,
+`wave/11-hardening-cicd`). **Proteção de endpoints:** rate limit generalizado `checkRateLimit`/
+`checkApiRateLimit` por bucket (Nexus chat/confirm/stt/tts, editor edit/publish, autônomo start;
+fail-open só no rate limit) + headers de segurança já existentes. **Observabilidade:** logger
+estruturado NO-PII `web/lib/observability/logger.ts` (`redact`/`redactString`/`resolveRequestId`);
+**correlation id** por request (middleware Hono `x-request-id` → `X-Request-Id`). **Erro global:**
+`app.onError` (resposta sanitizada `{error,request_id}` sem stack) + `app.notFound`; error boundaries do
+Next (`error.tsx`/`global-error.tsx`/`not-found.tsx`); `GET /api/health` público. **CI/CD:**
+`.github/workflows/ci.yml` (lint+typecheck+test:coverage+web build+gitleaks) e `deploy.yml` (Vercel+Fly
+gated por secrets, auto-skip); `.gitleaks.toml`; `web/vercel.json` (cron de health). **Coverage** v8
+escopado às libs puras com threshold 80/70 (real 95–97%). `NEXUS_REVIEW_MODEL` adicionado ao schema de
+env. ADR-0022/0023 + spec `hardening-observability-cicd` + threat models `web-dashboard`/`flyio-runner`.
+lint/typecheck (raiz+web), `next build` (9 rotas), **87 testes** (+5) e coverage verdes; **smoke test
+HTTP** do build (`/api/health` 200 + `X-Request-Id` gerado/reusado, 401 sanitizado em rota desconhecida,
+headers de segurança presentes). **As 12 ondas (0–11) estão concluídas.**_
+
 _Atualização: 2026-06-24 (retomada pós-reset — sync da Onda 5 ao Obsidian (nota já tinha a seção; **grafo
 RAG via graphify atualizado para 1423/1350/148**) e **Onda 9 (Editor de LP + modo autônomo) construída e
 mergeada** inline, `wave/9-editor-autonomous`). **Editor de LP:** núcleo PURO `@template/lp-render/edit.ts`
@@ -90,7 +106,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 8 | Sistema de landing pages | ✅ **Concluída** — commit `074603e` (merge em master) |
 | 9 | Editor de landing + modo autônomo | ✅ **Concluída** — `wave/9-editor-autonomous`; gates verdes + validação live do caminho de escrita |
 | 10 | Tracking server-side (Cloudflare Worker) | ✅ **Concluída** — `wave/10-tracking` (merge em master); deploy Cloudflare pendente |
-| 11 | Hardening, observabilidade & CI/CD | ⬜ |
+| 11 | Hardening, observabilidade & CI/CD | ✅ **Concluída** — `wave/11-hardening-cicd`; gates verdes + smoke test HTTP do hardening |
 
 **Modo de trabalho:** uma onda por sessão; commit atômico por onda (Conventional Commits);
 só avança com critérios de aceite verdes.
@@ -422,6 +438,35 @@ notificação log-only (sem Resend); cleanup cascade.
 > crontab). A **opinião com visão por LLM** é ponto de extensão (injeção em `reviewOpinion`), adiada por
 > falta de créditos de API — o caminho determinístico cobre o aceite.
 
+### ✅ Onda 11 (hardening, observabilidade & CI/CD) — concluída (`wave/11-hardening-cicd`)
+**Proteção de endpoints (ADR-0022):** `web/lib/ratelimit.ts` generalizado — `checkRateLimit(bucket,
+ip,limit,window)` (sliding window Upstash, **fail-open só no rate limit**) + helpers
+`checkLoginRateLimit`/`checkApiRateLimit`; aplicado às rotas de mutação/custo (Nexus chat/confirm 20·
+stt 20·tts 30, editor edit/publish 60, autônomo start 20). **Observabilidade:**
+`web/lib/observability/logger.ts` — logger JSON **NO-PII** (`redactString` mascara e-mail/dígitos
+longos; `redact` zera valores de chaves `secret/token/password/...`; profundidade/limite de array) +
+`resolveRequestId` (reusa `x-request-id` só se passar no charset, senão UUID). Middleware Hono injeta o
+correlation id e devolve em `X-Request-Id`. **Erro global:** `app.onError` loga server-side e responde
+`{error:'internal_error',request_id}` (sem stack/PII); `app.notFound`; `GET /api/health` público
+(liveness). Next error boundaries `app/{error,global-error,not-found}.tsx`. `NEXUS_REVIEW_MODEL` entrou
+no schema lazy de env. **CI/CD (ADR-0023):** `.github/workflows/ci.yml` (npm ci → lint → typecheck →
+test:coverage → web lint/typecheck/build → **gitleaks**), `deploy.yml` (Vercel + Fly, **gated por
+secrets**, auto-skip sem token, dispara via `workflow_run` após CI), `.gitleaks.toml` (allowlist do
+`.env.example`/placeholders), `web/vercel.json` (cron de health). **Coverage** v8 (`vitest.config.ts`)
+escopado às libs puras (scripts/lib, lp-render/src, nexus puros, observability) com threshold
+**80/80/80/70** — real **95.6% stmts / 97.2% lines / 94.1% fns / 85.4% branches**. Spec
+`hardening-observability-cicd` + ADR-0022/0023 + threat models STRIDE `web-dashboard` e `flyio-runner`
+(preenchem os gaps do SPEC §13). Bloco ESLint `.cjs` (commonjs) reaproveitado.
+**Validado:** lint/typecheck (raiz + `web`), `next build` verde (9 rotas), **87 testes** (+5:
+observability) + coverage acima do threshold. **Smoke test HTTP** contra o build (`next start`):
+`/api/health` → 200 `{ok,ts}` com `X-Request-Id`; header `x-request-id` de entrada **reusado** quando
+válido; rota `/api/*` desconhecida/sem sessão → **401 sanitizado** (gate do middleware, sem stack);
+CSP/HSTS/X-Frame-Options/X-Content-Type-Options presentes.
+> ⚠️ **Fora do gate de código (operação):** marcar o `CI` como *required check* na branch protection do
+> `main`; adicionar os secrets `VERCEL_*`/`FLY_API_TOKEN` no GitHub p/ ligar o `deploy.yml` (sem eles os
+> jobs se auto-pulam); `GITLEAKS_LICENSE` se a org exigir. Rate limit real depende do Upstash
+> configurado (sem ele, fail-open com log — a auth/validação seguem barrando).
+
 ---
 
 ## 9. Integrações de ambiente & segundo cérebro (pós-Onda 0)
@@ -525,3 +570,12 @@ notificação log-only (sem Resend); cleanup cascade.
   + SPEC-012/013/014 + 2 threat models. lint/typecheck/build/82 testes verdes; validação live (edit
   section v2, publish dedup, tick watching→done com 4 narrações idempotentes, cleanup).
   `wave/9-editor-autonomous` → merge em main. **Resta: Onda 11 (CI/CD).**
+- **2026-06-24 (Onda 11 — hardening/observabilidade/CI-CD)** — rate limit generalizado por bucket
+  (`checkRateLimit`/`checkApiRateLimit`, fail-open só no rate limit) nas rotas de mutação/custo; logger
+  estruturado NO-PII (`redact`/`resolveRequestId`) + correlation id (`X-Request-Id`) no middleware Hono;
+  `app.onError`/`app.notFound` (resposta sanitizada) + error boundaries do Next + `GET /api/health`;
+  CI `ci.yml` (lint+typecheck+test:coverage+web build+gitleaks) + `deploy.yml` (Vercel+Fly gated) +
+  `.gitleaks.toml` + `web/vercel.json`; coverage v8 escopado às libs puras (threshold 80/70, real 95-97%);
+  `NEXUS_REVIEW_MODEL` no env. ADR-0022/0023 + spec hardening + threat models web-dashboard/flyio-runner.
+  87 testes (+5) + coverage + build verdes; smoke test HTTP (health/X-Request-Id/401 sanitizado/headers).
+  `wave/11-hardening-cicd` → merge em main. **As 12 ondas (0-11) estão concluídas.**

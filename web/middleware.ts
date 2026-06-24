@@ -14,7 +14,7 @@ import {
 // scripts de bootstrap) quanto na RESPONSE (o browser aplica). Sem isso, script-src sem
 // 'unsafe-inline' quebraria a hidratação.
 
-const PUBLIC_PREFIXES = ['/login', '/api/auth/'];
+const PUBLIC_PREFIXES = ['/login', '/api/auth/', '/api/health'];
 
 function isPublic(pathname: string): boolean {
   return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));

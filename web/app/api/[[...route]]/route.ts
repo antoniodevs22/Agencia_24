@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { handle } from 'hono/vercel';
 import { setCookie, deleteCookie } from 'hono/cookie';
 import { z } from 'zod';
@@ -8,7 +9,8 @@ import {
   sessionCookieOptions,
   verifyPassword,
 } from '@/lib/auth';
-import { checkLoginRateLimit } from '@/lib/ratelimit';
+import { checkLoginRateLimit, checkApiRateLimit } from '@/lib/ratelimit';
+import { logger, resolveRequestId } from '@/lib/observability/logger';
 import { getEnv } from '@/lib/env';
 import { runChat } from '@/lib/nexus/chat';
 import { sanitizeHistory } from '@/lib/nexus/memory';
@@ -30,16 +32,52 @@ import { startWatch, listNarrations } from '@/lib/nexus/autonomous-mode';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const app = new Hono().basePath('/api');
+const app = new Hono<{ Variables: { requestId: string } }>().basePath('/api');
+
+function clientIp(forwarded: string | undefined): string {
+  return forwarded?.split(',')[0]?.trim() || 'unknown';
+}
+
+// ── Observabilidade (Onda 11, ADR-0022) ──────────────────────────────────────
+// Correlation id por request: reusa x-request-id seguro de entrada ou gera um; devolve em X-Request-Id.
+app.use('*', async (c, next) => {
+  const requestId = resolveRequestId(c.req.header('x-request-id'));
+  c.set('requestId', requestId);
+  c.header('X-Request-Id', requestId);
+  await next();
+});
+
+// Erro global: loga server-side (sem PII/stack) e responde sanitizado com o request_id (ADR-0022).
+app.onError((err, c) => {
+  const requestId = c.get('requestId') ?? 'unknown';
+  logger.error('unhandled_api_error', {
+    request_id: requestId,
+    path: c.req.path,
+    method: c.req.method,
+    err: String(err).slice(0, 200),
+  });
+  return c.json({ error: 'internal_error', request_id: requestId }, 500);
+});
+
+app.notFound((c) => c.json({ error: 'not_found' }, 404));
+
+type AppContext = Context<{ Variables: { requestId: string } }>;
+
+/** Helper de rate limit por bucket: responde 429 se estourar; null se pode prosseguir. */
+async function rateLimited(c: AppContext, bucket: string, limit?: number) {
+  const ip = clientIp(c.req.header('x-forwarded-for'));
+  if (await checkApiRateLimit(ip, bucket, limit)) return null;
+  logger.warn('rate_limited', { request_id: c.get('requestId'), bucket });
+  return c.json({ error: 'rate_limited' }, 429);
+}
+
+// Liveness simples (sem segredo/PII) — alvo de cron/monitor (vercel.json).
+app.get('/health', (c) => c.json({ ok: true, ts: new Date().toISOString() }));
 
 const loginSchema = z.object({
   password: z.string().min(1).max(200),
   turnstileToken: z.string().max(4096).optional(),
 });
-
-function clientIp(forwarded: string | undefined): string {
-  return forwarded?.split(',')[0]?.trim() || 'unknown';
-}
 
 async function verifyTurnstile(
   secret: string,
@@ -106,6 +144,8 @@ const nexusChatSchema = z.object({
 
 // Fala/histórico são DADO hostil → validados aqui antes de virar prompt (anti prompt-injection).
 app.post('/nexus/chat', async (c) => {
+  const rl = await rateLimited(c, 'nexus', 20);
+  if (rl) return rl;
   const body = await c.req.json().catch(() => null);
   const parsed = nexusChatSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
@@ -122,6 +162,8 @@ const nexusConfirmSchema = z.object({ token: z.string().min(1).max(4096) });
 
 // Confirmação em dois turnos: só aqui (com token assinado) uma proposta vira job em agent_jobs.
 app.post('/nexus/confirm', async (c) => {
+  const rl = await rateLimited(c, 'nexus', 20);
+  if (rl) return rl;
   const body = await c.req.json().catch(() => null);
   const parsed = nexusConfirmSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
@@ -158,6 +200,8 @@ app.post('/nexus/confirm', async (c) => {
 
 // STT (opcional): áudio → texto. Sem OPENAI_API_KEY → 501 (UI cai para texto).
 app.post('/nexus/stt', async (c) => {
+  const rl = await rateLimited(c, 'stt', 20);
+  if (rl) return rl;
   const form = await c.req.formData().catch(() => null);
   const audio = form?.get('audio');
   if (!(audio instanceof Blob)) return c.json({ error: 'no_audio' }, 400);
@@ -173,6 +217,8 @@ const nexusTtsSchema = z.object({ text: z.string().min(1).max(2000) });
 
 // TTS (opcional): texto → áudio MPEG. Sem ElevenLabs → 501 (UI mostra só o texto).
 app.post('/nexus/tts', async (c) => {
+  const rl = await rateLimited(c, 'tts', 30);
+  if (rl) return rl;
   const body = await c.req.json().catch(() => null);
   const parsed = nexusTtsSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
@@ -204,6 +250,8 @@ const startWatchSchema = z.object({
 
 // Inicia o modo autônomo: cria um autonomous_watch (fase 'watching'). Validação na fronteira.
 app.post('/nexus/autonomous/start', async (c) => {
+  const rl = await rateLimited(c, 'autonomous', 20);
+  if (rl) return rl;
   const body = await c.req.json().catch(() => null);
   const parsed = startWatchSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
@@ -243,6 +291,8 @@ app.get('/nexus/autonomous/narrations', async (c) => {
 // ── Editor de landing page (Onda 9, SPEC-012) — protegidas por sessão ─────────
 // Edição de rascunho síncrona: aplica um edit-path validado por seção a landing_page_sections.
 app.post('/landing/edit', async (c) => {
+  const rl = await rateLimited(c, 'landing', 60);
+  if (rl) return rl;
   const body = await c.req.json().catch(() => null);
   const parsed = editSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
@@ -254,6 +304,8 @@ app.post('/landing/edit', async (c) => {
 
 // Publicação: job pesado enfileirado (idempotente). O dashboard nunca publica no request.
 app.post('/landing/publish', async (c) => {
+  const rl = await rateLimited(c, 'landing', 60);
+  if (rl) return rl;
   const body = await c.req.json().catch(() => null);
   const parsed = publishSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);

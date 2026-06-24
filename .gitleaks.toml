@@ -1,0 +1,21 @@
+# Config do gitleaks (Onda 11, ADR-0023). Estende as regras default e allowlista o que é seguro:
+# o .env.example é RASTREADO de propósito (documenta as chaves, sem valores reais) e não pode virar
+# achado; .env.local é gitignored (nunca entra no diff).
+title = "meta-ads-agents gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Arquivos de template/exemplo sem segredos reais"
+paths = [
+  '''\.env\.example$''',
+  '''docs/.*\.md$''',
+]
+# Placeholders do template que parecem segredo mas não são (SPEC §11): nunca há valor real no git.
+regexes = [
+  '''example\.com''',
+  '''cliente-exemplo''',
+  '''<ref>''',
+  '''sbp_\.\.\.''',
+]
