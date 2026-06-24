@@ -440,8 +440,9 @@ notificação log-only (sem Resend); cleanup cascade.
   (7 nós / 10 arestas mapeando os 3 planos + banco-hub + externos).
 - Registrado nos hubs: `02_Projetos/00_Mapa_Mestre.md` (seção *Projetos Ativos*) e
   `00_Engine_Claude/index_vault.md` (seção *Projetos Ativos*).
-- Grafo RAG sincronizado via graphify: **1423 nós / 1350 arestas / 148 comunidades**
-  (era 1422/1349/148; atualizado no marco do sync da Onda 5 / construção da Onda 9 em 2026-06-24).
+- Grafo RAG sincronizado via graphify: **1424 nós / 1351 arestas / 151 comunidades**
+  (era 1422/1349/148; refresh no sync da Onda 5 deu 1423/1350/148, e o append da seção da Onda 9 na
+  nota do projeto subiu para 1424/1351/151 — 2026-06-24).
 
 ### Insights de ambiente (p/ próximas sessões)
 - **Vault real:** `C:\Users\cerqu\Documents\Obsidian\Nexus.AI` (o CLAUDE.md global cita "Obsidian  work",
