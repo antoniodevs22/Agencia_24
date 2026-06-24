@@ -13,6 +13,35 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
+_Atualização: 2026-06-24 (**pós-ondas — primeiro deploy de PRODUÇÃO do dashboard na Vercel**, fora do
+ciclo de ondas; pedido do operador). **Deploy real concluído e funcional** em `agencia-24.vercel.app`
+(projeto Vercel `agencia-24`, org `antoniodevs22s-projects`, via Vercel CLI). **3 bugs de produção
+diagnosticados e corrigidos:** (1) **tela preta** ("pisca o login e fica preto") — `/login` era
+**prerender estático** (`○`), gerado no build sem nonce; o middleware injeta uma **CSP por nonce nova a
+cada request** → os scripts inline de hidratação do Next ficavam **sem nonce e bloqueados pela CSP**
+(HTML estático pinta o login → hidratação quebra → preto). Fix: `export const dynamic = 'force-dynamic'`
+em `web/app/login/page.tsx` (as páginas `(dashboard)` já eram `ƒ` dinâmicas; só o login estava estático).
+Confirmado em prod: nonce do header **== nonce do HTML**, 17 scripts com nonce, `X-Vercel-Cache: MISS`.
+(2) **`DASHBOARD_PASSWORD` no formato errado** — `lib/auth.ts` compara o **hash SHA-256** da senha
+digitada com o valor guardado; eu havia gravado o texto puro → `timingSafeEqual` reprova por tamanho
+(64 vs 9) → login sempre 401. Regravado como **hash SHA-256** na env da Vercel (valor não vai aqui).
+(3) **env de produção quase vazia** — só tinha `DASHBOARD_PASSWORD`/`AUTH_SECRET`; faltavam
+`SUPABASE_URL`/`SUPABASE_SECRET_KEY` (obrigatórios em `getEnv()`), então `verifyPassword` → `getEnv()`
+**lançava** → **500** no login. Subi à Vercel **só o conjunto que o dashboard de fato lê** (schemas de
+`lib/env.ts`): Supabase (url/secret), `CLAUDE_API_KEY`, `NEXUS_MODEL`/`NEXUS_REVIEW_MODEL`, Upstash
+(url/token), `OPENAI_API_KEY`, ElevenLabs (key/voice). **Deixados de fora de propósito:**
+`CLOUDFLARE_TURNSTILE_SECRET_KEY` (o `route.ts` exige token Turnstile válido **se** a secret existir, mas
+o `login-form.tsx` nunca envia token → ligaria um 401 permanente no login) e os segredos do
+**runner/Worker** (Cloudflare/QStash/Resend/`DATABASE_URL`/Picovoice — vão via `fly secrets`/Cloudflare;
+o `web/` não os referencia). **Bloqueio de plano resolvido:** `web/vercel.json` tinha cron `0 * * * *`
+(horário), proibido no plano **Hobby** (só cron diário) → alterado para `0 0 * * *` (decisão do
+operador). **Verificação E2E em produção:** senha certa → **200 + cookie**; senha errada → **401**;
+`/api/me` com cookie → `{authed:true}`; home `/` autenticada → **200** dinâmica, nonce ok, sem erro.
+**⚠️ Pendências:** as mudanças de código (`web/app/login/page.tsx`, `web/vercel.json`) **estão em
+produção mas NÃO commitadas** (o deploy via Vercel CLI usou o working tree, não um push git); recomendado
+**rotacionar** `DASHBOARD_PASSWORD` (senha fraca) e `AUTH_SECRET` (foi exposto em chat). Isso fecha parte
+das pendências de **operação** das Ondas 6/11 (deploy Vercel + gerar `DASHBOARD_PASSWORD`/`AUTH_SECRET`)._
+
 _Atualização: 2026-06-24 (**Onda 11 — Hardening, observabilidade & CI/CD — construída e mergeada** inline,
 `wave/11-hardening-cicd`). **Proteção de endpoints:** rate limit generalizado `checkRateLimit`/
 `checkApiRateLimit` por bucket (Nexus chat/confirm/stt/tts, editor edit/publish, autônomo start;
@@ -174,7 +203,7 @@ só avança com critérios de aceite verdes.
 | Cloudflare (token, account, Turnstile) | ⬜ vazio | 8/10 |
 | ElevenLabs / Picovoice | ⬜ vazio | 7 |
 | Resend / Telegram | ⬜ vazio (opcional) | 4/9 |
-| `DASHBOARD_PASSWORD` / `AUTH_SECRET` | ⬜ a gerar | 6 |
+| `DASHBOARD_PASSWORD` / `AUTH_SECRET` | ✅ gerados e **setados na Vercel prod** (hash SHA-256 / ≥32B) — rotacionar | 6 |
 | **Meta** | via MCP `mcp-meta-ads` (sem env) | 2 |
 
 ---
@@ -185,7 +214,8 @@ só avança com critérios de aceite verdes.
    (`postgresql://postgres.<ref>:***@aws-1-sa-east-1.pooler.supabase.com:5432/postgres`).
    Resolvido — não é mais bloqueador da Onda 1.
 2. ✅ **Supabase CLI instalado** (v2.107.0) e validado com `supabase db reset`. Docker ok.
-3. **Gerar `AUTH_SECRET` e `DASHBOARD_PASSWORD`** (hash SHA-256) antes da Onda 6 — comandos no `.env.example`.
+3. ✅ **`AUTH_SECRET` e `DASHBOARD_PASSWORD` gerados** (hash SHA-256) e **setados na Vercel produção** no
+   deploy de 2026-06-24. ⚠️ Senha fraca + `AUTH_SECRET` exposto em chat → **rotacionar**.
 4. **OAuth do Claude Code no runner** (Onda 3) é persistido em **volume Fly**, não em env.
 5. **flyctl / wrangler** a instalar nas Ondas 3 / 8-10.
 6. ✅ **`.mcp.json` versionado no commit da Onda 1** (decisão do usuário). Servidor **Supabase MCP**
@@ -485,9 +515,9 @@ CSP/HSTS/X-Frame-Options/X-Content-Type-Options presentes.
   (7 nós / 10 arestas mapeando os 3 planos + banco-hub + externos).
 - Registrado nos hubs: `02_Projetos/00_Mapa_Mestre.md` (seção *Projetos Ativos*) e
   `00_Engine_Claude/index_vault.md` (seção *Projetos Ativos*).
-- Grafo RAG sincronizado via graphify: **1425 nós / 1352 arestas / 151 comunidades**
+- Grafo RAG sincronizado via graphify: **1426 nós / 1353 arestas / 149 comunidades**
   (evolução em 2026-06-24: 1422/1349/148 → sync Onda 5 1423/1350/148 → append Onda 9 1424/1351/151 →
-  append Onda 11 1425/1352/151).
+  append Onda 11 1425/1352/151 → append deploy de produção 1426/1353/149).
 
 ### Insights de ambiente (p/ próximas sessões)
 - **Vault real:** `C:\Users\cerqu\Documents\Obsidian\Nexus.AI` (o CLAUDE.md global cita "Obsidian  work",
@@ -579,3 +609,12 @@ CSP/HSTS/X-Frame-Options/X-Content-Type-Options presentes.
   `NEXUS_REVIEW_MODEL` no env. ADR-0022/0023 + spec hardening + threat models web-dashboard/flyio-runner.
   87 testes (+5) + coverage + build verdes; smoke test HTTP (health/X-Request-Id/401 sanitizado/headers).
   `wave/11-hardening-cicd` → merge em main. **As 12 ondas (0-11) estão concluídas.**
+- **2026-06-24 (pós-ondas — 1º deploy de produção do dashboard na Vercel)** — operação (não onda). Deploy
+  real e funcional em `agencia-24.vercel.app`. Corrigidos 3 bugs de prod: tela preta (`/login` estático →
+  CSP por nonce bloqueava a hidratação → `force-dynamic` em `web/app/login/page.tsx`); `DASHBOARD_PASSWORD`
+  gravado como texto puro em vez do **hash SHA-256** (login 401 → regravado); env de prod incompleta (faltava
+  Supabase → `getEnv()` lançava → 500 → subi o conjunto que o `web/` lê, sem Turnstile nem segredos do
+  runner/Worker). Cron `web/vercel.json` `0 * * * *`→`0 0 * * *` (limite do plano Hobby). E2E em prod verde
+  (login 200+cookie, 401 errado, `/api/me` authed, home dinâmica). ⚠️ `login/page.tsx`+`vercel.json` em prod
+  mas **não commitados**; rotacionar `DASHBOARD_PASSWORD`/`AUTH_SECRET`. Docs sincronizados (NOTES + Obsidian
+  + graphify).
