@@ -1,4 +1,6 @@
 {
+  "autoMemoryEnabled": true,
+  "autoDreamEnabled": true,
   "permissions": {
     "allow": [
       "Bash(npm run lint)",
@@ -49,5 +51,11 @@
       "Bash(rm -rf ~*)"
     ]
   },
-  "enabledMcpjsonServers": ["supabase"]
+  "env": {
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
+  },
+  "enableAllProjectMcpServers": false,
+  "enabledMcpJsonServers": [
+    "supabase"
+  ]
 }
