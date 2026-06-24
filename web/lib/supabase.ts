@@ -62,6 +62,29 @@ export async function insert<T>(table: string, row: Record<string, unknown>): Pr
   return rows[0] as T;
 }
 
+/**
+ * PATCH de linhas que casam os filtros PostgREST (ex.: { landing_page_id: 'eq.<uuid>' }).
+ * Exige ≥1 filtro — nunca um UPDATE sem WHERE (defensivo; espelha o `updateRows` headless).
+ */
+export async function update<T>(
+  table: string,
+  filters: Record<string, string>,
+  patch: Record<string, unknown>,
+): Promise<T[]> {
+  const entries = Object.entries(filters);
+  if (entries.length === 0) throw new Error(`update ${table}: filtro obrigatório (sem UPDATE total).`);
+  const url = new URL(`${base()}/rest/v1/${table}`);
+  for (const [k, v] of entries) url.searchParams.set(k, v);
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: headers({ Prefer: 'return=representation' }),
+    body: JSON.stringify(patch),
+    cache: 'no-store',
+  });
+  await ensureOk(res, `update ${table}`);
+  return (await res.json()) as T[];
+}
+
 /** Chama uma RPC SECURITY DEFINER (service_role tem EXECUTE). */
 export async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
   const res = await fetch(`${base()}/rest/v1/rpc/${fn}`, {

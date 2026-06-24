@@ -1,15 +1,25 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useVoice } from './useVoice';
+import { useNarrations } from './useNarrations';
 import { Visualizer } from './Visualizer';
 
-// Widget flutuante do Nexus (Onda 7). Voz (push-to-talk com auto-stop) + texto como fallback +
-// confirmação em dois turnos. Tudo client-side; o backend faz a orquestração segura.
+// Widget flutuante do Nexus (Onda 7 + modo autônomo Onda 9). Voz (push-to-talk com auto-stop) +
+// texto como fallback + confirmação em dois turnos. No modo autônomo, o widget faz polling das
+// narrações da sessão e as fala. Tudo client-side; o backend faz a orquestração segura.
 
 export function NexusWidget() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const [sessionId, setSessionId] = useState('');
   const v = useVoice();
+
+  // session_id estável por sessão de browser (gerado no cliente — evita mismatch de hidratação).
+  useEffect(() => {
+    setSessionId(crypto.randomUUID());
+  }, []);
+
+  const { narrations } = useNarrations(sessionId, open && sessionId !== '');
 
   const send = () => {
     const text = draft.trim();
@@ -60,6 +70,18 @@ export function NexusWidget() {
           </div>
         ))}
         {v.error && <p className="text-xs text-red-600">{v.error}</p>}
+
+        {narrations.length > 0 && (
+          <div className="mt-1 flex flex-col gap-1 border-t border-zinc-100 pt-2">
+            <span className="text-[10px] uppercase tracking-wide text-zinc-400">Modo autônomo</span>
+            {narrations.map((n) => (
+              <p key={n.id} className="text-xs text-zinc-600">
+                {n.kind === 'opinion' ? '💬 ' : '• '}
+                {n.text}
+              </p>
+            ))}
+          </div>
+        )}
       </div>
 
       {v.pending && (

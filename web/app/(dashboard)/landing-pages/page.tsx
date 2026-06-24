@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { listLandingPages } from '@/lib/services/landing';
 import { Badge, Card, EmptyState, ErrorState, PageTitle } from '@/components/ui';
 import { formatCents, formatDate } from '@/lib/format';
@@ -50,16 +51,21 @@ export default async function LandingPagesPage() {
                     {formatDate(p.created_at)}
                   </p>
                 </div>
-                {p.url && (
-                  <a
-                    href={p.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 text-sm text-blue-300 hover:underline"
-                  >
-                    abrir →
-                  </a>
-                )}
+                <div className="flex shrink-0 items-center gap-3">
+                  <Link href={`/landing-pages/${p.id}`} className="text-sm text-blue-300 hover:underline">
+                    editar
+                  </Link>
+                  {p.url && (
+                    <a
+                      href={p.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-sm text-blue-300 hover:underline"
+                    >
+                      abrir →
+                    </a>
+                  )}
+                </div>
               </div>
             </Card>
           ))}

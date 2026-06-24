@@ -15,3 +15,7 @@
 30 8 * * * /app/scripts/run-skill.sh daily-summary-cliente-exemplo
 
 # Onda 5 entra aqui quando existir (ativação + campanha de vendas).
+
+# Onda 9 — modo autônomo do Nexus: avança 1 watch por tick (lock impede sobreposição).
+# Cadência-alvo ~90s; o cron é minuto-a-minuto (granularidade mínima do supercronic).
+* * * * * /app/scripts/poll-autonomous-watches.sh

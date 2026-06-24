@@ -95,3 +95,28 @@ export interface LandingPage {
   draft_status: LpDraftStatus;
   created_at: string;
 }
+
+/** Uma seção de landing page (linha de landing_page_sections). `fields` é o mapa editável. */
+export interface LandingPageSection {
+  id: string;
+  landing_page_id: string;
+  type: string;
+  position: number;
+  enabled: boolean;
+  fields: Record<string, unknown> | null;
+  version: number;
+  updated_at: string;
+}
+
+export type WatchPhase = 'watching' | 'reviewing' | 'notifying' | 'done' | 'failed';
+export type NarrationKind = 'status' | 'opinion' | 'system';
+
+export interface NexusNarration {
+  id: string;
+  watch_id: string | null;
+  session_id: string | null;
+  text: string;
+  kind: NarrationKind;
+  image_path: string | null;
+  created_at: string;
+}

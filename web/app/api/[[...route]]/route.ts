@@ -18,6 +18,13 @@ import { transcribe, SttNotConfiguredError } from '@/lib/nexus/stt';
 import { synthesize, TtsNotConfiguredError } from '@/lib/nexus/tts';
 import { getClientBySlug } from '@/lib/services/clients';
 import { enqueueJob, listRecentJobs } from '@/lib/services/jobs';
+import {
+  editSchema,
+  publishSchema,
+  applySectionEdit,
+  enqueuePublish,
+} from '@/lib/api/landing-pages';
+import { startWatch, listNarrations } from '@/lib/nexus/autonomous-mode';
 
 // API do dashboard via Hono (ADR-0005). Auth + endpoints JSON. Roda em Node (jose/Web Crypto ok).
 export const runtime = 'nodejs';
@@ -184,6 +191,76 @@ app.get('/nexus/narrations', async (c) => {
   return c.json({
     jobs: jobs.map((j) => ({ id: j.id, skill: j.skill, status: j.status, created_at: j.created_at })),
   });
+});
+
+// ── Modo autônomo do Nexus (Onda 9, SPEC-013) — protegidas por sessão ─────────
+const startWatchSchema = z.object({
+  client_slug: z.string().min(1).max(64),
+  target_kind: z.string().min(1).max(40),
+  job_id: z.string().uuid().optional(),
+  target_id: z.string().uuid().optional(),
+  session_id: z.string().min(8).max(64),
+});
+
+// Inicia o modo autônomo: cria um autonomous_watch (fase 'watching'). Validação na fronteira.
+app.post('/nexus/autonomous/start', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = startWatchSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+
+  const result = await startWatch({
+    clientSlug: parsed.data.client_slug,
+    targetKind: parsed.data.target_kind,
+    jobId: parsed.data.job_id ?? null,
+    targetId: parsed.data.target_id ?? null,
+    sessionId: parsed.data.session_id,
+  });
+  if (!result.ok) return c.json({ error: result.error }, result.status as 400 | 403 | 404);
+  return c.json({
+    ok: true,
+    watch: { id: result.watch.id, phase: result.watch.phase, target_kind: result.watch.target_kind },
+  });
+});
+
+// Poll de narrações de uma sessão (o browser fala as novas). Cursor `after` (ISO) exclusivo.
+const SESSION_RE = /^[A-Za-z0-9_-]{8,64}$/;
+app.get('/nexus/autonomous/narrations', async (c) => {
+  const sessionId = c.req.query('session_id') ?? '';
+  if (!SESSION_RE.test(sessionId)) return c.json({ error: 'invalid_session' }, 400);
+  const after = c.req.query('after');
+  const narrations = await listNarrations(sessionId, after);
+  return c.json({
+    narrations: narrations.map((n) => ({
+      id: n.id,
+      text: n.text,
+      kind: n.kind,
+      image_path: n.image_path,
+      created_at: n.created_at,
+    })),
+  });
+});
+
+// ── Editor de landing page (Onda 9, SPEC-012) — protegidas por sessão ─────────
+// Edição de rascunho síncrona: aplica um edit-path validado por seção a landing_page_sections.
+app.post('/landing/edit', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = editSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+
+  const result = await applySectionEdit(parsed.data);
+  if (!result.ok) return c.json({ error: result.error }, result.status as 400 | 404 | 409);
+  return c.json({ ok: true, section: result.section });
+});
+
+// Publicação: job pesado enfileirado (idempotente). O dashboard nunca publica no request.
+app.post('/landing/publish', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = publishSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'invalid_request' }, 400);
+
+  const result = await enqueuePublish(parsed.data.landing_page_id);
+  if (!result.ok) return c.json({ error: result.error }, result.status as 404 | 409);
+  return c.json({ ok: true, job_id: result.jobId });
 });
 
 export const GET = handle(app);

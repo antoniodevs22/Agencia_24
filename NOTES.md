@@ -13,6 +13,25 @@
 > **Segurança:** este arquivo é versionado — **NUNCA** colar segredos aqui (valores de chaves,
 > tokens, connection strings). Referencie só *quais* serviços estão providos, não os valores.
 
+_Atualização: 2026-06-24 (retomada pós-reset — sync da Onda 5 ao Obsidian (nota já tinha a seção; **grafo
+RAG via graphify atualizado para 1423/1350/148**) e **Onda 9 (Editor de LP + modo autônomo) construída e
+mergeada** inline, `wave/9-editor-autonomous`). **Editor de LP:** núcleo PURO `@template/lp-render/edit.ts`
+(`fieldShape`/`coerceFieldValue`/`applyEdit`/`reconcile*` — validação por seção contra as 17 seções,
+imutável); `update()` no cliente REST do web; service `landing.ts` (get/list/updateSectionFields/
+markDraftStatus); aplicação `lib/api/landing-pages.ts` (Zod + edit-path); rotas Hono `POST /api/landing/
+{edit,publish}`; UI `components/landing/LandingEditor.tsx` (client) + página `(dashboard)/landing-pages/
+[id]`. **Modo autônomo:** máquina de fases PURA `scripts/lib/watch-phases.mjs` (`advanceWatch` — 
+watching→reviewing→notifying→done, ≤1 narração/tick, idempotente por milestone); tick `scripts/
+autonomous-watch-tick.mjs`; skill `autonomous-watch-tick`; poller `scripts/poll-autonomous-watches.sh`
+(claim_autonomous_watch, ~90s); `screenshot-page.cjs` (Playwright **SSRF-guard `*.example.com`**);
+`send-email.cjs` (Resend, degrada p/ log); web `lib/nexus/{autonomous-mode,review-frame,live-review}.ts`
++ rotas `POST /api/nexus/autonomous/start` e `GET .../narrations` + `useNarrations` (browser faz poll e
+fala). `@template/lp-render` virou dep do web (+ `transpilePackages`). ADR-0019/0020 + SPEC-012/013/014 +
+2 threat models STRIDE. lint/typecheck (raiz+web), `next build` (9 rotas) e **82 testes** (+22) verdes;
+**validação live (remoto):** EDIT em landing_page_sections (v2), publish dedup, e o tick real avançou
+watching→done com **4 narrações** (status/status/opinion/system), idempotência e no-op em done; cleanup
+cascade. **Restam: Onda 11 (CI/CD).**_
+
 _Atualização: 2026-06-23 (retomada — **Onda 5 Ativação+Vendas concluída**, `wave/5-activation-sales`):
 o connector **`mcp-meta-ads` foi confirmado live** (leitura `ads_get_ad_accounts`). Construídas as skills
 `activate-campaign-cliente-exemplo` (kind `activate`, duas fases preflight/commit, guard que aborta na
@@ -69,7 +88,7 @@ Projeto **greenfield**: agência de tráfego Meta Ads 100% operada por IAs (ver 
 | 6 | Dashboard (Vercel) + auth | ✅ **Concluída** — commit `7d9ffe3` (merge em master) |
 | 7 | Assistente de voz Nexus | ✅ **Concluída** — `wave/7-nexus` (merge em master); voz real + aceite LLM live pendentes |
 | 8 | Sistema de landing pages | ✅ **Concluída** — commit `074603e` (merge em master) |
-| 9 | Editor de landing + modo autônomo | ⬜ |
+| 9 | Editor de landing + modo autônomo | ✅ **Concluída** — `wave/9-editor-autonomous`; gates verdes + validação live do caminho de escrita |
 | 10 | Tracking server-side (Cloudflare Worker) | ✅ **Concluída** — `wave/10-tracking` (merge em master); deploy Cloudflare pendente |
 | 11 | Hardening, observabilidade & CI/CD | ⬜ |
 
@@ -370,6 +389,39 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
 > **gitignored** e o publish builda numa **cópia em `mktemp` fora do repo**.
 > ⚠️ **Fora do gate de código:** deploy real no Cloudflare Pages (precisa `wrangler` + token, §5/§6).
 
+### ✅ Onda 9 (editor de LP + modo autônomo do Nexus) — concluída (`wave/9-editor-autonomous`)
+**Editor de LP (SPEC-012, ADR-0015):** núcleo PURO `packages/lp-render/src/edit.ts` (`fieldShape`,
+`coerceFieldValue`, `applyEdit` imutável, `reconcileSection`/`reconcileContentDoc`, `isSectionType`,
+`InvalidEditError`) — toda edição é validada **por seção** contra `SECTIONS` (campo precisa pertencer a
+`text∪list∪config`; valor precisa casar a forma; na dúvida recusa). `web/lib/supabase.ts` ganhou
+`update()` (PATCH, exige filtro). `web/lib/services/landing.ts` (+`getLandingPageById`/`listSections`/
+`updateSectionFields`/`markDraftStatus`); aplicação `web/lib/api/landing-pages.ts` (Zod + edit-path +
+enqueue publish idempotente); rotas Hono `POST /api/landing/{edit,publish}`; UI client
+`web/components/landing/LandingEditor.tsx` + página `(dashboard)/landing-pages/[id]` (+ link "editar"
+na lista). **Modo autônomo (SPEC-013/014, ADR-0019/0020):** máquina de fases PURA
+`scripts/lib/watch-phases.mjs` (`advanceWatch(watch, observed)` → `{phase, milestone, narration?}`;
+`watching→reviewing→notifying→done` +`failed`; **≤1 narração/tick**, idempotente por
+`last_narrated_milestone`); casca de I/O `scripts/autonomous-watch-tick.mjs` (lê watch + job observado,
+insere ≤1 narração, PATCH fase/cursores, log); skill `autonomous-watch-tick`; poller
+`scripts/poll-autonomous-watches.sh` (`claim_autonomous_watch`, lock mkdir, cron 1/min ~90s);
+`scripts/screenshot-page.cjs` (Playwright, **SSRF-guard https + `*.example.com`**, bloqueia IP/loopback/
+credenciais); `scripts/send-email.cjs` (Resend, best-effort → log). Web: `lib/nexus/autonomous-mode.ts`
+(`startWatch` com allowlist de `target_kind`/charset; `listNarrations`), `review-frame.ts`
+(`buildReviewFrame`/`isScreenshotableUrl` puros; fatos por allowlist — sem PII) e `live-review.ts`
+(`reviewOpinion` pura por injeção, fallback determinístico). Rotas `POST /api/nexus/autonomous/start`
++ `GET /api/nexus/autonomous/narrations`; `components/nexus/useNarrations.ts` (poll + fala) no
+`NexusWidget`. `@template/lp-render` virou dep do `web` (+ `transpilePackages` no next.config).
+**Validado:** lint/typecheck (raiz+web), `next build` verde (9 rotas — `/landing-pages/[id]` novo),
+**82 testes** (+22: watch-phases, landing-edit, nexus-autonomous). **Live (remoto):** EDIT de
+`landing_page_sections` (headline→NOVO, version 2); publish enfileirado + 2º barrado (dedup índice
+parcial); o **tick real** avançou `watching→watching`(narra 1ª vez)→idempotente→`reviewing`(completed)→
+`notifying`(opinião)→`done`(system) = **4 narrações** (status,status,opinion,system), `done` é no-op;
+notificação log-only (sem Resend); cleanup cascade.
+> ⚠️ **Fora do gate de código (operação):** Playwright real + bucket `nexus-review` para screenshots;
+> chaves Resend (`RESEND_API_KEY`/`AUTONOMOUS_*`) p/ email; deploy real do poller no Fly (cron já no
+> crontab). A **opinião com visão por LLM** é ponto de extensão (injeção em `reviewOpinion`), adiada por
+> falta de créditos de API — o caminho determinístico cobre o aceite.
+
 ---
 
 ## 9. Integrações de ambiente & segundo cérebro (pós-Onda 0)
@@ -388,8 +440,8 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   (7 nós / 10 arestas mapeando os 3 planos + banco-hub + externos).
 - Registrado nos hubs: `02_Projetos/00_Mapa_Mestre.md` (seção *Projetos Ativos*) e
   `00_Engine_Claude/index_vault.md` (seção *Projetos Ativos*).
-- Grafo RAG sincronizado via graphify: **1422 nós / 1349 arestas / 148 comunidades**
-  (era 1417/1344/150; atualizado no marco do batch {4,10,7} em 2026-06-23).
+- Grafo RAG sincronizado via graphify: **1423 nós / 1350 arestas / 148 comunidades**
+  (era 1422/1349/148; atualizado no marco do sync da Onda 5 / construção da Onda 9 em 2026-06-24).
 
 ### Insights de ambiente (p/ próximas sessões)
 - **Vault real:** `C:\Users\cerqu\Documents\Obsidian\Nexus.AI` (o CLAUDE.md global cita "Obsidian  work",
@@ -463,3 +515,12 @@ enfileirou `landing_publish`; `serialize` (tsx + lp-render) reconstruiu o Conten
   `activate`/`create_sales` (alvo via token assinado). ADR-0026 + spec. Testes 60 (+13).
   Validação live do caminho de escrita (GO→ACTIVE+log; NO-GO exit 2; sales OUTCOME_SALES PAUSED
   reusando vencedor; cleanup). Mutação real na Meta pendente de cliente real. `wave/5-activation-sales`.
+- **2026-06-24 (sync Onda 5 + Onda 9)** — finalizado o sync da Onda 5 ao Obsidian (a nota já tinha a
+  seção; **graphify atualizado 1422→1423/1349→1350/148**). Depois **Onda 9 (editor de LP + modo autônomo)**
+  inline: núcleo puro `lp-render/edit.ts` (validação por seção) + `update()` REST + service/aplicação/
+  rotas Hono + UI `LandingEditor` + página `[id]`; máquina de fases pura `watch-phases.mjs` + tick +
+  skill `autonomous-watch-tick` + poller + `screenshot-page.cjs` (SSRF-guard) + `send-email.cjs` +
+  web `nexus/{autonomous-mode,review-frame,live-review}` + rotas autônomo + `useNarrations`. ADR-0019/0020
+  + SPEC-012/013/014 + 2 threat models. lint/typecheck/build/82 testes verdes; validação live (edit
+  section v2, publish dedup, tick watching→done com 4 narrações idempotentes, cleanup).
+  `wave/9-editor-autonomous` → merge em main. **Resta: Onda 11 (CI/CD).**
